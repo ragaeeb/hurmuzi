@@ -235,7 +235,7 @@ export default function HomePage() {
                         <div className="p-5 md:p-8">
                             {/* Library Tab */}
                             {activeTab === 'library' && (
-                                <RomCatalog onSelect={(url) => navigate(`/play?source=${encodeURIComponent(url)}`)} />
+                                <RomCatalog onSelect={(url) => navigate(`/play?source=${encodeURIComponent(url)}&via=worker`)} />
                             )}
 
                             {/* Upload Tab */}

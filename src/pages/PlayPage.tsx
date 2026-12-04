@@ -30,6 +30,7 @@ export default function PlayPage() {
     const [romBlob, setRomBlob] = useState<Blob | null>(null);
     const [romName, setRomName] = useState<string>('Unknown Game');
     const source = searchParams.get('source');
+    const viaWorker = searchParams.get('via') === 'worker';
     const musicScan = useMusicScan(romSource, romBlob);
 
     useEffect(() => {
@@ -46,7 +47,7 @@ export default function PlayPage() {
             return;
         }
 
-        loadRomSource(source)
+        loadRomSource(source, { viaWorker })
             .then((rom) => {
                 if (cancelled) {
                     return;
@@ -72,7 +73,7 @@ export default function PlayPage() {
         return () => {
             cancelled = true;
         };
-    }, [source]);
+    }, [source, viaWorker]);
 
     const handleGameReady = (options: CoreOption[]) => {
         setGameStarted(true);

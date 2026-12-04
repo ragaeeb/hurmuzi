@@ -2,7 +2,7 @@ import { bindings, defineConfig } from 'cf/config';
 
 export default defineConfig({
     worker: {
-        assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/catalog.json'] },
+        assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/catalog.json', '/api/rom'] },
         compatibilityDate: '2026-10-01',
         domains: ['snes.al-iyaal.club'],
         entrypoint: './src/worker.ts',

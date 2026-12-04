@@ -23,7 +23,7 @@ Hurmuzi is a client-side React single-page app (Vite) that embeds EmulatorJS to 
 ```
 src/
 ├── main.tsx                      # Entry: router, routes & footer
-├── worker.ts                     # Cloudflare Worker: serves /catalog.json from R2
+├── worker.ts                     # Cloudflare Worker: /catalog.json (R2) and /api/rom (download + unzip)
 ├── index.css                     # Global styles & button/equalizer animations
 ├── components/                   # React components
 │   ├── ChannelButton.tsx         # Channel toggle button with tactile & LED effects
@@ -118,10 +118,12 @@ R2 (bucket `hurmuzi-roms`, key `catalog.json`), separate from deployments, and i
 prompts to pull it when missing (`scripts/postinstall.ts`, skipped in CI/non-interactive). Override the URL with
 `VITE_ROM_CATALOG_URL`.
 Maintain it with `bun run catalog:pull` / `bun run catalog:push` (uses the authenticated `cf` CLI, edits
-`./catalog.json`, gitignored; push validates, creates the bucket if missing, uploads and purges). `url` may be a direct ROM link or a zip; zips are
-unzipped in the browser (largest SNES ROM inside wins) and the extracted ROM is cached in OPFS keyed by source URL, so
-later loads skip the download. Downloads are limited to 48 MB and the ROM to 16 MB. The host must allow cross-origin
-(CORS) requests, since downloads happen in the browser.
+`./catalog.json`, gitignored; push validates, creates the bucket if missing, uploads and purges). `url` may be a direct ROM link or a zip. Catalog
+ROMs load through the worker (`/api/rom?url=`, `src/worker.ts`): it downloads, unzips (largest SNES ROM inside wins)
+and returns the ROM, so third-party CORS never applies. It only fetches URLs listed in the catalog (the allowlist is
+skipped in `bun dev`, where the catalog is a local file). The browser caches the ROM in OPFS keyed by source URL, so
+later loads skip the download. Limits: 48 MB download, 16 MB ROM. Pasted URLs (Direct URL tab) still download in the
+browser and need CORS; `loadRomSource(url, { viaWorker: true })` is the worker path (`?via=worker` on `/play`).
 
 ### ROM Library Browser
 

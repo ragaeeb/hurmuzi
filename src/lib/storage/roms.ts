@@ -190,6 +190,19 @@ async function cacheRemoteRom(source: string, name: string, blob: Blob): Promise
     await writeFile(directory, name, blob);
 }
 
+/** Downloads (and unzips) a catalog ROM through the worker, which avoids third-party CORS limits. */
+async function downloadViaWorker(source: string): Promise<{ blob: Blob; name: string }> {
+    const response = await fetch(`/api/rom?url=${encodeURIComponent(source)}`, {
+        signal: AbortSignal.timeout(ROM_DOWNLOAD_TIMEOUT_MS * 2),
+    });
+    if (!response.ok) {
+        throw new Error((await response.text().catch(() => '')) || `Failed to download ROM: ${response.status}`);
+    }
+    const blob = await response.blob();
+    assertRomSize(blob.size);
+    return { blob, name: safeFilename(decodeURIComponent(response.headers.get('x-rom-name') || '')) };
+}
+
 async function downloadRemoteRom(source: string): Promise<{ blob: Blob; name: string }> {
     const url = new URL(source);
     const isGitHubApiBlob = url.hostname === 'api.github.com' && url.pathname.includes('/git/blobs/');
@@ -241,7 +254,7 @@ async function downloadRemoteRom(source: string): Promise<{ blob: Blob; name: st
     };
 }
 
-export async function loadRomSource(value: string): Promise<LoadedRom> {
+export async function loadRomSource(value: string, options: { viaWorker?: boolean } = {}): Promise<LoadedRom> {
     if (value.startsWith('opfs:')) {
         return loadStoredRom(value);
     }
@@ -256,7 +269,7 @@ export async function loadRomSource(value: string): Promise<LoadedRom> {
         console.warn('Failed to read the OPFS ROM cache:', error);
     }
 
-    const downloaded = await downloadRemoteRom(source);
+    const downloaded = options.viaWorker ? await downloadViaWorker(source) : await downloadRemoteRom(source);
     try {
         await cacheRemoteRom(source, downloaded.name, downloaded.blob);
     } catch (error) {

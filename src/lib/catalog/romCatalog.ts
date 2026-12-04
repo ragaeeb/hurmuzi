@@ -49,3 +49,7 @@ export function filterCatalog(entries: CatalogEntry[], query: string): CatalogEn
     const needle = query.trim().toLowerCase();
     return needle ? entries.filter((entry) => entry.title.toLowerCase().includes(needle)) : entries;
 }
+
+export function isCatalogUrl(entries: CatalogEntry[], url: string): boolean {
+    return entries.some((entry) => entry.url === url);
+}
