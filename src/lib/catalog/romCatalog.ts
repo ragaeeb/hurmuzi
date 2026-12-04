@@ -57,12 +57,37 @@ export function parseCatalog(data: unknown): CatalogEntry[] {
     return entries;
 }
 
+/** JSON.parse that also tolerates trailing commas (a common hand-editing slip). */
+export function parseJsonLenient(text: string): unknown {
+    let out = '';
+    let inString = false;
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if (inString) {
+            out += char;
+            if (char === '\\') {
+                out += text[++i] ?? '';
+            } else if (char === '"') {
+                inString = false;
+            }
+        } else if (char === '"') {
+            inString = true;
+            out += char;
+        } else if (char === ',' && /^\s*[\]}]/.test(text.slice(i + 1))) {
+            // drop a comma that directly precedes a closing bracket
+        } else {
+            out += char;
+        }
+    }
+    return JSON.parse(out);
+}
+
 export async function loadCatalog(catalogUrl: string, signal?: AbortSignal): Promise<CatalogEntry[]> {
     const response = await fetch(catalogUrl, { signal });
     if (!response.ok) {
         throw new Error(`Failed to load ROM catalog: ${response.status} ${response.statusText}`);
     }
-    return parseCatalog(await response.json());
+    return parseCatalog(parseJsonLenient(await response.text()));
 }
 
 export function filterCatalog(entries: CatalogEntry[], query: string): CatalogEntry[] {

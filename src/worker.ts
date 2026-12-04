@@ -5,7 +5,7 @@
  *  - /api/rom?url=  downloads a catalog ROM (direct file or zip), unzips it and returns the ROM bytes, so the
  *                   browser never hits third-party CORS limits. Only URLs listed in the catalog are fetched.
  */
-import { isCatalogUrl, parseCatalog } from '@/lib/catalog/romCatalog';
+import { isCatalogUrl, parseCatalog, parseJsonLenient } from '@/lib/catalog/romCatalog';
 import { extractRomFromZip, isZip } from '@/lib/storage/archive';
 import { isValidRomFile } from '@/lib/emulator/utils';
 
@@ -99,7 +99,7 @@ async function serveRom(request: Request, env: Env, ctx: Context): Promise<Respo
     // Local dev has no R2 data (the catalog is a local file), so the allowlist only applies when deployed.
     if (!import.meta.env.DEV) {
         const object = await env.CATALOG.get(CATALOG_KEY);
-        const entries = object ? parseCatalog(JSON.parse(await object.text())) : [];
+        const entries = object ? parseCatalog(parseJsonLenient(await object.text())) : [];
         if (!isCatalogUrl(entries, target)) {
             return fail('URL is not in the ROM catalog', 403);
         }

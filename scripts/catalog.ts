@@ -6,8 +6,10 @@
  *
  * Uses your locally authenticated `cf` CLI.
  */
-import { existsSync } from 'node:fs';
-import { parseCatalog } from '../src/lib/catalog/romCatalog';
+import { existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseCatalog, parseJsonLenient } from '../src/lib/catalog/romCatalog';
 
 const BUCKET = 'hurmuzi-roms';
 const KEY = 'catalog.json';
@@ -37,7 +39,7 @@ async function pull(file: string): Promise<void> {
     if (code !== 0) {
         throw new Error(`No ${KEY} in ${BUCKET} yet. Create ${file} and run: bun run catalog:push`);
     }
-    parseCatalog(JSON.parse(stdout));
+    parseCatalog(parseJsonLenient(stdout));
     await Bun.write(file, stdout.endsWith('\n') ? stdout : `${stdout}\n`);
     console.log(`Saved ${file}`);
 }
@@ -46,17 +48,22 @@ async function push(file: string): Promise<void> {
     if (!existsSync(file)) {
         throw new Error(`${file} not found. Run bun run catalog:pull first, or create it as a JSON array.`);
     }
-    const raw = JSON.parse(await Bun.file(file).text());
+    const raw = parseJsonLenient(await Bun.file(file).text()) as unknown[];
     const entries = parseCatalog(raw);
     if (entries.length !== raw.length) {
         throw new Error(`${raw.length - entries.length} invalid entr(ies): each needs an http(s) url (a bare URL string is fine; title is optional)`);
     }
 
+    // Upload a strict-JSON copy so a hand-edited file (e.g. trailing commas) never reaches R2; the original is untouched.
+    const upload = join(tmpdir(), `hurmuzi-catalog-${process.pid}.json`);
+    await Bun.write(upload, `${JSON.stringify(raw, null, 2)}\n`);
+
     await ensureBucket();
     const put = await cf([
         ...['r2', 'objects', 'put', KEY, '--bucket-name', BUCKET],
-        ...['--file', file, '--content-type', 'application/json'],
+        ...['--file', upload, '--content-type', 'application/json'],
     ]);
+    rmSync(upload, { force: true });
     if (put.code !== 0) {
         throw new Error('Upload failed');
     }
