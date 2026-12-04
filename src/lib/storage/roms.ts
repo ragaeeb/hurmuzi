@@ -1,11 +1,13 @@
 import { isValidRomFile } from '@/lib/emulator/utils';
+import { extractRomFromZip, isZip } from '@/lib/storage/archive';
 
 const ROMS_DIRECTORY = 'roms';
 const LOCAL_DIRECTORY = 'local';
 const REMOTE_DIRECTORY = 'remote';
 const MAX_ROM_SIZE_BYTES = 16 * 1024 * 1024;
 const MAX_GITHUB_RESPONSE_SIZE_BYTES = 23 * 1024 * 1024;
-const ROM_DOWNLOAD_TIMEOUT_MS = 30000;
+const MAX_DOWNLOAD_SIZE_BYTES = 48 * 1024 * 1024;
+const ROM_DOWNLOAD_TIMEOUT_MS = 60000;
 
 interface OpfsStorageManager extends StorageManager {
     getDirectory(): Promise<FileSystemDirectoryHandle>;
@@ -191,15 +193,23 @@ async function cacheRemoteRom(source: string, name: string, blob: Blob): Promise
 async function downloadRemoteRom(source: string): Promise<{ blob: Blob; name: string }> {
     const url = new URL(source);
     const isGitHubApiBlob = url.hostname === 'api.github.com' && url.pathname.includes('/git/blobs/');
-    const response = await fetch(source, { signal: AbortSignal.timeout(ROM_DOWNLOAD_TIMEOUT_MS) });
+    let response: Response;
+    try {
+        response = await fetch(source, { signal: AbortSignal.timeout(ROM_DOWNLOAD_TIMEOUT_MS) });
+    } catch (error) {
+        if (error instanceof TypeError) {
+            throw new Error(`Could not download from ${url.hostname}; the host may not allow cross-origin downloads`);
+        }
+        throw error;
+    }
     if (!response.ok) {
         throw new Error(`Failed to download ROM: ${response.status} ${response.statusText}`);
     }
 
     const contentLength = Number(response.headers.get('content-length') || 0);
-    const maxResponseSize = isGitHubApiBlob ? MAX_GITHUB_RESPONSE_SIZE_BYTES : MAX_ROM_SIZE_BYTES;
+    const maxResponseSize = isGitHubApiBlob ? MAX_GITHUB_RESPONSE_SIZE_BYTES : MAX_DOWNLOAD_SIZE_BYTES;
     if (contentLength > maxResponseSize) {
-        throw new Error('ROM download exceeds the 16 MB size limit');
+        throw new Error('ROM download exceeds the size limit');
     }
 
     if (isGitHubApiBlob) {
@@ -213,9 +223,22 @@ async function downloadRemoteRom(source: string): Promise<{ blob: Blob; name: st
         return { blob: new Blob([bytes], { type: 'application/octet-stream' }), name: 'game.sfc' };
     }
 
-    const blob = await response.blob();
-    assertRomSize(blob.size);
-    return { blob, name: getRomNameFromSource(source) };
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > MAX_DOWNLOAD_SIZE_BYTES) {
+        throw new Error('ROM download exceeds the size limit');
+    }
+
+    if (isZip(bytes)) {
+        const rom = extractRomFromZip(bytes, MAX_ROM_SIZE_BYTES);
+        assertRomSize(rom.bytes.byteLength);
+        return { blob: new Blob([rom.bytes as BlobPart], { type: 'application/octet-stream' }), name: rom.name };
+    }
+
+    assertRomSize(bytes.byteLength);
+    return {
+        blob: new Blob([bytes as BlobPart], { type: 'application/octet-stream' }),
+        name: getRomNameFromSource(source),
+    };
 }
 
 export async function loadRomSource(value: string): Promise<LoadedRom> {

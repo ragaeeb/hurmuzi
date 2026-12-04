@@ -28,6 +28,7 @@ src/
 │   ├── ChannelButton.tsx         # Channel toggle button with tactile & LED effects
 │   ├── GameEmulator.tsx          # Emulator iframe management
 │   ├── MusicScanPanel.tsx        # Music scan progress, verdicts & "Mute music channels"
+│   ├── RomCatalog.tsx            # Library tab: searchable list from the ROM catalog JSON
 │   ├── SoundChannelMixer.tsx     # 8-channel audio mixer
 │   └── footer.tsx                # Full-width footer component
 ├── pages/
@@ -35,6 +36,8 @@ src/
 │   ├── ListPage.tsx              # Virtualized GitHub repository browser
 │   └── PlayPage.tsx              # Full-width emulator workspace & controls
 ├── lib/                          # Business logic
+│   ├── catalog/
+│   │   └── romCatalog.ts        # Parse/load/filter the ROM catalog JSON
 │   ├── emulator/
 │   │   ├── types.ts             # Shared type definitions
 │   │   ├── utils.ts             # Core parsing & ROM format validation
@@ -46,6 +49,7 @@ src/
 │   └── storage/
 │       ├── channelStates.ts     # localStorage operations for audio preferences
 │       ├── musicScans.ts        # localStorage music scan results (per ROM)
+│       ├── archive.ts           # Zip detection & ROM extraction (fflate)
 │       ├── roms.ts              # OPFS & cached ROM management
 │       └── __tests__/           # Unit tests
 └── hooks/
@@ -104,6 +108,14 @@ UI State (what user wants) → Effective State (what's actually playing)
    - Tactile press feedback (`active:scale-[0.98]`)
    - Halo LED indicators & glowing borders on hover (`shadow-[0_0_15px_rgba(...)]`)
    - Equalizer animation bars on active playing channels
+
+### ROM Catalog (Library tab)
+
+The home page opens on a **Library** tab listing games from a JSON array of `{ title, url, img? }`. The catalog is
+`public/roms.json` by default, or the URL in `VITE_ROM_CATALOG_URL`. `url` may be a direct ROM link or a zip; zips are
+unzipped in the browser (largest SNES ROM inside wins) and the extracted ROM is cached in OPFS keyed by source URL, so
+later loads skip the download. Downloads are limited to 48 MB and the ROM to 16 MB. The host must allow cross-origin
+(CORS) requests, since downloads happen in the browser.
 
 ### ROM Library Browser
 
@@ -232,7 +244,7 @@ bun run deploy   # Build and deploy to Cloudflare
 - Workers Builds (managed with `cf builds ...`) watches `main`: build command `bun test`, deploy command
   `bun run deploy` (`cf deploy`). Work happens on `next`; merging to `main` ships to production.
 - Manual deploy: `bun run deploy` (needs an authenticated `cf` CLI).
-- Optional build-time env: `VITE_DEFAULT_ROM_URL`, `VITE_DEFAULT_REPO_URL` (read via `import.meta.env`).
+- Optional build-time env: `VITE_DEFAULT_ROM_URL`, `VITE_DEFAULT_REPO_URL`, `VITE_ROM_CATALOG_URL` (read via `import.meta.env`).
 
 ## Troubleshooting
 

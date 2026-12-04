@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { strToU8, zipSync } from 'fflate';
 import { getRomNameFromSource, listStoredRoms, loadRomSource, normalizeRemoteRomSource, saveLocalRom } from './roms';
 
 describe('normalizeRemoteRomSource', () => {
@@ -106,7 +107,7 @@ describe('saveLocalRom', () => {
 });
 
 describe('loadRomSource', () => {
-    it('should reject a remote ROM declared larger than the size limit', async () => {
+    it('should reject a remote ROM declared larger than the download limit', async () => {
         const originalFetch = globalThis.fetch;
         const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
         Object.defineProperty(globalThis, 'navigator', {
@@ -123,11 +124,44 @@ describe('loadRomSource', () => {
         });
         globalThis.fetch = (async () =>
             new Response(null, {
-                headers: { 'content-length': String(16 * 1024 * 1024 + 1) },
+                headers: { 'content-length': String(48 * 1024 * 1024 + 1) },
             })) as unknown as typeof fetch;
 
         try {
-            await expect(loadRomSource('https://example.com/Game.sfc')).rejects.toThrow('16 MB size limit');
+            await expect(loadRomSource('https://example.com/Game.sfc')).rejects.toThrow('size limit');
+        } finally {
+            globalThis.fetch = originalFetch;
+            if (originalNavigator) {
+                Object.defineProperty(globalThis, 'navigator', originalNavigator);
+            } else {
+                delete (globalThis as { navigator?: Navigator }).navigator;
+            }
+        }
+    });
+
+    it('should unzip a downloaded archive and return the ROM inside', async () => {
+        const originalFetch = globalThis.fetch;
+        const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+        Object.defineProperty(globalThis, 'navigator', {
+            configurable: true,
+            value: {
+                storage: {
+                    getDirectory: async () => ({
+                        getDirectoryHandle: async () => {
+                            throw new DOMException('Missing', 'NotFoundError');
+                        },
+                    }),
+                },
+            },
+        });
+        const zip = zipSync({ 'Inner Game.sfc': strToU8('rom bytes') });
+        globalThis.fetch = (async () => new Response(zip as BlobPart)) as unknown as typeof fetch;
+
+        try {
+            const rom = await loadRomSource('https://example.com/download?id=1');
+            expect(rom.name).toBe('Inner Game.sfc');
+            expect(rom.cacheHit).toBe(false);
+            expect(await rom.blob.text()).toBe('rom bytes');
         } finally {
             globalThis.fetch = originalFetch;
             if (originalNavigator) {

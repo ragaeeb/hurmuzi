@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { RomCatalog } from '@/components/RomCatalog';
 import { getValidRomExtensions, isValidRomFile } from '@/lib/emulator/utils';
 import {
     getRomNameFromSource,
@@ -9,11 +10,11 @@ import {
     saveLocalRom,
 } from '@/lib/storage/roms';
 
-type TabType = 'upload' | 'url' | 'repo';
+type TabType = 'library' | 'upload' | 'url' | 'repo';
 
 export default function HomePage() {
     const navigate = useNavigate();
-    const [activeTab, setActiveTab] = useState<TabType>('upload');
+    const [activeTab, setActiveTab] = useState<TabType>('library');
     const [isDragging, setIsDragging] = useState(false);
     const [recentRoms, setRecentRoms] = useState<StoredRom[]>([]);
 
@@ -179,6 +180,19 @@ export default function HomePage() {
                         <div className="flex border-white/10 border-b bg-[#0b0b18] p-1.5">
                             <button
                                 type="button"
+                                onClick={() => setActiveTab('library')}
+                                className={`group relative flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 font-medium text-xs tracking-tight transition-all duration-200 active:scale-[0.98] ${
+                                    activeTab === 'library'
+                                        ? 'border border-amber-400/30 bg-gradient-to-r from-amber-600/30 to-orange-600/30 font-semibold text-white shadow-inner'
+                                        : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+                                }`}
+                            >
+                                <span>🕹️</span>
+                                <span>Library</span>
+                            </button>
+
+                            <button
+                                type="button"
                                 onClick={() => setActiveTab('upload')}
                                 className={`group relative flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 font-medium text-xs tracking-tight transition-all duration-200 active:scale-[0.98] ${
                                     activeTab === 'upload'
@@ -219,6 +233,11 @@ export default function HomePage() {
 
                         {/* Tab Contents */}
                         <div className="p-5 md:p-8">
+                            {/* Library Tab */}
+                            {activeTab === 'library' && (
+                                <RomCatalog onSelect={(url) => navigate(`/play?source=${encodeURIComponent(url)}`)} />
+                            )}
+
                             {/* Upload Tab */}
                             {activeTab === 'upload' && (
                                 <div>
