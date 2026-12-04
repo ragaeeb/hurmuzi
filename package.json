@@ -59,6 +59,7 @@
         "dev": "vite",
         "format": "biome format --write",
         "lint": "biome check",
+        "postinstall": "bun scripts/postinstall.ts",
         "preview": "vite preview",
         "probe:build": "core/snes9x-probe/build.sh",
         "scan": "bun scripts/scan-rom.ts",
