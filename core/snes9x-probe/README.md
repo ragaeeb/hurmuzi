@@ -10,8 +10,8 @@ The app loads the prebuilt module from `public/snes9x-probe/` in a Web Worker
 ## What is in here
 
 - `probe.cpp` — a small libretro frontend. It links the **unmodified** Snes9x libretro core and reads
-  the voices through accessors Snes9x already has (`SPC_DSP::envx_value`, `SPC_DSP::reg_value`). No
-  Snes9x source file is patched.
+  the voices and sound memory through accessors Snes9x already has (`SPC_DSP::envx_value`,
+  `SPC_DSP::reg_value`, `SMP::apuram`). No Snes9x source file is patched.
 - `build.sh` — fetches the pinned Snes9x revision into `vendor/` (git-ignored) and builds
   `public/snes9x-probe/snes9x-probe.{mjs,wasm}`.
 
@@ -35,6 +35,7 @@ The build output is checked in, so this is only needed after changing `probe.cpp
 | `probe_load(rom, size)` | Loads a ROM image (copier headers are fine). |
 | `probe_run(frames, joypad, out)` | Runs frames with a joypad bitmask held and writes one 72-byte record per frame. |
 | `probe_save()` / `probe_restore()` | Snapshot and rewind, to replay a moment with different input. |
+| `probe_sound_ram()` / `probe_dsp_register(address)` | The 64 KB of sound memory and a global DSP register, to tell instruments apart by the content of their samples. |
 | `probe_mute(voices)` / `probe_audio_energy()` | Harness only: gate voices out of the mix and measure the output. |
 | `probe_video(on)` / `probe_screen*()` | Debugging only: render a frame and read it back. |
 

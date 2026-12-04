@@ -65,21 +65,52 @@ function fakeGame(step: (state: GameState, joypad: number) => Voices): VoiceProb
             }
             return trace;
         },
+        // The fake game never reloads its samples, so the number is the instrument.
+        sampleFingerprint: (sample) => sample,
         save() {
             saved = structuredClone(state);
         },
     };
 }
 
+/** Three instruments whose notes land on a different voice every beat, as in a game without music channels. */
+function roamingMusic(frame: number): Voices {
+    const voices = [...SILENT];
+    const beat = Math.floor(frame / 15);
+    for (const sample of [1, 2, 3]) {
+        voices[(beat + sample * 2) % 8] = { pitch: 0x1000, sample };
+    }
+    return voices;
+}
+
+/** Plays `effect` for a while after B goes down, on a voice that changes from press to press. */
+function withRoamingEffect(state: GameState, joypad: number, effect: Note): Voices {
+    return withEffect(
+        state,
+        joypad,
+        roamingMusic(state.frame),
+        JOYPAD.B,
+        (Math.floor(state.frame / 120) * 3) % 8,
+        effect,
+    );
+}
+
 /** Plays the effect on `voice` for a while after `button` goes down, over whatever the voice was playing. */
-function withEffect(state: GameState, joypad: number, voices: Voices, button: number, voice: number): Voices {
+function withEffect(
+    state: GameState,
+    joypad: number,
+    voices: Voices,
+    button: number,
+    voice: number,
+    effect = EFFECT,
+): Voices {
     if (joypad & button) {
         state.effects[voice] = 15;
     }
     if (state.effects[voice] > 0) {
         state.effects[voice]--;
         const result = [...voices];
-        result[voice] = EFFECT;
+        result[voice] = effect;
         return result;
     }
     return voices;
@@ -146,6 +177,27 @@ describe('scanForMusic', () => {
 
         expect(result.heardAudio).toBe(false);
         expect(result.channels.every((channel) => channel.role === 'unused')).toBe(true);
+    });
+
+    it('should mute by channel when music and effects keep to their own channels', () => {
+        const probe = fakeGame((state, joypad) => withEffect(state, joypad, music(state.frame), JOYPAD.B, 6));
+
+        expect(scanForMusic(probe).muteBy).toBe('channels');
+    });
+
+    it('should mute by instrument when the music moves from channel to channel', () => {
+        const result = scanForMusic(fakeGame((state, joypad) => withRoamingEffect(state, joypad, EFFECT)));
+
+        expect(result.muteBy).toBe('instruments');
+        expect(result.musicInstruments.toSorted()).toEqual([1, 2, 3]);
+    });
+
+    it('should leave an instrument alone when a sound effect is played with it too', () => {
+        const result = scanForMusic(
+            fakeGame((state, joypad) => withRoamingEffect(state, joypad, { pitch: 0x0800, sample: 1 })),
+        );
+
+        expect(result.musicInstruments.toSorted()).toEqual([2, 3]);
     });
 
     it('should give the same answer every time', () => {

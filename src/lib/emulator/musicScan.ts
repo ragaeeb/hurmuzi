@@ -22,7 +22,7 @@ import {
  */
 
 /** Bump when the script or the thresholds change, so stored results are scanned again. */
-export const MUSIC_SCAN_VERSION = 1;
+export const MUSIC_SCAN_VERSION = 2;
 
 /** One step of the script: a window that is replayed with buttons, then an optional Start tap. */
 const PERIOD_FRAMES = 120;
@@ -64,12 +64,25 @@ const MIN_REACTION_FRAMES = TIMING_SLACK_FRAMES + 2;
 const SCENE_CHANGE_SHARE = 0.5;
 const SCENE_CHANGE_MIN_VOICES = 2;
 
+/** A press that silences this share of what was playing stopped the music: also a scene change. */
+const SCENE_CHANGE_LOSS = 0.5;
+/** A press that brings in this many instruments at once started a song, not a sound effect. */
+const SONG_START_INSTRUMENTS = 3;
+
 /** A voice must react to presses in this many windows before it counts as an effects channel. */
 const MIN_EFFECT_RESPONSES = 2;
 /** Share of listened-to windows a voice must sound in, unprompted, to count as music. */
 const MUSIC_PRESENCE = 0.25;
 /** Below this share of windows a voice is treated as never used. */
 const USED_PRESENCE = 0.02;
+
+/** An instrument must sound unprompted in this many windows to count as music. */
+const MUSIC_INSTRUMENT_WINDOWS = 3;
+/**
+ * Muting channels is good enough when the music channels hold this share of everything that sounds
+ * unprompted. Below it the music is spread over channels that also play effects.
+ */
+const CHANNEL_MUTE_COVERAGE = 0.75;
 
 /**
  * - `music`: sounds steadily and never reacts to the player.
@@ -90,8 +103,21 @@ export interface ChannelEvidence {
     changedResponses: number;
 }
 
+export interface InstrumentEvidence {
+    /** Windows the instrument sounded in while the game was left alone. */
+    steadyWindows: number;
+    /** Frames it sounded for in those windows, on each voice. */
+    voiceFrames: number[];
+    /** Windows where a press made it sound more than it does when the game is left alone. */
+    responses: number;
+}
+
 export interface ScanEvidence {
     channels: ChannelEvidence[];
+    /** The same evidence per instrument (sample fingerprint) instead of per channel. */
+    instruments: Map<number, InstrumentEvidence>;
+    /** Windows that counted towards {@link instruments}. */
+    instrumentWindows: number;
     /** Windows with sound in them where at least one press did not change the scene. */
     windows: number;
     /** Windows thrown away because every press changed the scene. */
@@ -111,9 +137,19 @@ export interface ChannelVerdict {
     effectResponses: number;
 }
 
+/**
+ * - `channels`: the game keeps music and effects on separate channels; mute the `music` ones.
+ * - `instruments`: music and effects share channels; silence the music instruments instead.
+ * - `none`: the scan found no music it could tell apart from the effects.
+ */
+export type MuteMethod = 'channels' | 'instruments' | 'none';
+
 export interface MusicScanResult {
     version: number;
     channels: ChannelVerdict[];
+    muteBy: MuteMethod;
+    /** Fingerprints of the instruments that only ever played music (see instrumentMute.ts). */
+    musicInstruments: number[];
     /** False when the game never made a sound during the scan. */
     heardAudio: boolean;
     framesEmulated: number;
@@ -131,6 +167,13 @@ export interface ScanObserver {
     onProgress?: (fraction: number) => void;
     /** Debugging hook: called once per replayed window. */
     onWindow?: (report: WindowReport & { phase: string; tappedStart: boolean }) => void;
+}
+
+/** One run of a window: what the voices did, and which instrument each sample number stood for. */
+export interface Take {
+    trace: Uint8Array;
+    /** Sample number → fingerprint, for every sample that sounded. */
+    fingerprints: Map<number, number>;
 }
 
 function activeFrames(trace: Uint8Array, voice: number): number {
@@ -188,11 +231,118 @@ function reactedToPress(leftAlone: Uint8Array, pressed: Uint8Array, voice: numbe
     return different >= MIN_REACTION_FRAMES;
 }
 
+/** Calls `visit` for every voice in every frame that sounds, with the instrument it plays. */
+function forEachSoundingVoice(take: Take, visit: (voice: number, fingerprint: number, frame: number) => void) {
+    const frames = take.trace.length / FRAME_BYTES;
+    for (let frame = 0; frame < frames; frame++) {
+        for (let voice = 0; voice < VOICE_COUNT; voice++) {
+            if (voiceEnvelope(take.trace, frame, voice) > 0) {
+                visit(voice, take.fingerprints.get(voiceSample(take.trace, frame, voice)) ?? 0, frame);
+            }
+        }
+    }
+}
+
+/** How many voices sound each instrument, frame by frame. */
+function instrumentActivity(take: Take): Map<number, Uint8Array> {
+    const activity = new Map<number, Uint8Array>();
+    forEachSoundingVoice(take, (_voice, fingerprint, frame) => {
+        let counts = activity.get(fingerprint);
+        if (!counts) {
+            counts = new Uint8Array(take.trace.length / FRAME_BYTES);
+            activity.set(fingerprint, counts);
+        }
+        counts[frame]++;
+    });
+    return activity;
+}
+
+/** How much more of an instrument `counts` holds than `other` does around the same time. */
+function surplus(counts: Uint8Array, other: Uint8Array | undefined) {
+    let frames = 0;
+    let amount = 0;
+    for (let frame = 0; frame < counts.length; frame++) {
+        let most = 0;
+        if (other) {
+            const last = Math.min(other.length - 1, frame + TIMING_SLACK_FRAMES);
+            for (let near = Math.max(0, frame - TIMING_SLACK_FRAMES); near <= last; near++) {
+                most = Math.max(most, other[near]);
+            }
+        }
+        if (counts[frame] > most) {
+            frames++;
+            amount += counts[frame] - most;
+        }
+    }
+    return { amount, frames };
+}
+
+/**
+ * The instruments a press set off, or null when the press changed the scene instead: it stopped
+ * the music, or started a song.
+ */
+function instrumentsSetOff(alone: Map<number, Uint8Array>, playing: number, replay: Take): number[] | null {
+    const pressed = instrumentActivity(replay);
+    let lost = 0;
+    for (const [fingerprint, counts] of alone) {
+        lost += surplus(counts, pressed.get(fingerprint)).amount;
+    }
+    const gained = [...pressed.keys()].filter(
+        (fingerprint) =>
+            surplus(pressed.get(fingerprint) as Uint8Array, alone.get(fingerprint)).frames >= MIN_REACTION_FRAMES,
+    );
+    const stoppedMusic = playing > 0 && lost >= playing * SCENE_CHANGE_LOSS;
+    return stoppedMusic || gained.length >= SONG_START_INSTRUMENTS ? null : gained;
+}
+
+/**
+ * The instrument side of {@link recordWindow}. Unlike a voice, an instrument sounds the same
+ * whichever voice the game happens to play it on.
+ */
+function recordInstruments(evidence: ScanEvidence, leftAlone: Take, replays: Take[]) {
+    const alone = instrumentActivity(leftAlone);
+    let playing = 0;
+    for (const counts of alone.values()) {
+        playing += counts.reduce((sum, voices) => sum + voices, 0);
+    }
+
+    const usableReplays = replays
+        .map((replay) => instrumentsSetOff(alone, playing, replay))
+        .filter((setOff) => setOff !== null);
+    const triggered = new Set(usableReplays.flat());
+    if (usableReplays.length === 0 || (playing === 0 && triggered.size === 0)) {
+        return;
+    }
+
+    const instrument = (fingerprint: number) => {
+        let entry = evidence.instruments.get(fingerprint);
+        if (!entry) {
+            entry = { responses: 0, steadyWindows: 0, voiceFrames: new Array<number>(VOICE_COUNT).fill(0) };
+            evidence.instruments.set(fingerprint, entry);
+        }
+        return entry;
+    };
+    evidence.instrumentWindows++;
+    for (const fingerprint of alone.keys()) {
+        instrument(fingerprint).steadyWindows++;
+    }
+    for (const fingerprint of triggered) {
+        instrument(fingerprint).responses++;
+    }
+    forEachSoundingVoice(leftAlone, (voice, fingerprint) => {
+        instrument(fingerprint).voiceFrames[voice]++;
+    });
+}
+
 /**
  * Adds what one window shows to the evidence: the window left alone, and the same window replayed
  * once per pressed button.
  */
-export function recordWindow(evidence: ScanEvidence, leftAlone: Uint8Array, replays: Uint8Array[]): WindowReport {
+export function recordWindow(evidence: ScanEvidence, take: Take, pressedTakes: Take[]): WindowReport {
+    recordInstruments(evidence, take, pressedTakes);
+
+    const leftAlone = take.trace;
+    const replays = pressedTakes.map((pressed) => pressed.trace);
     const active = Array.from({ length: VOICE_COUNT }, (_, voice) => activeFrames(leftAlone, voice));
     const playing = active.filter((frames) => frames > 0).length;
     const reacted = new Array<boolean>(VOICE_COUNT).fill(false);
@@ -264,6 +414,8 @@ export function collectScanEvidence(probe: VoiceProbe, observer: ScanObserver = 
             steadyWindows: 0,
         })),
         framesEmulated: 0,
+        instruments: new Map(),
+        instrumentWindows: 0,
         sceneChanges: 0,
         windows: 0,
     };
@@ -272,12 +424,25 @@ export function collectScanEvidence(probe: VoiceProbe, observer: ScanObserver = 
         evidence.framesEmulated += frames;
         return probe.run(frames, joypad);
     };
+    /** Names the samples in a trace while the game still has them loaded. */
+    const take = (trace: Uint8Array): Take => {
+        const fingerprints = new Map<number, number>();
+        for (let frame = 0; frame < trace.length / FRAME_BYTES; frame++) {
+            for (let voice = 0; voice < VOICE_COUNT; voice++) {
+                const sample = voiceSample(trace, frame, voice);
+                if (voiceEnvelope(trace, frame, voice) > 0 && !fingerprints.has(sample)) {
+                    fingerprints.set(sample, probe.sampleFingerprint(sample));
+                }
+            }
+        }
+        return { fingerprints, trace };
+    };
     const replayPressing = (button: number) => {
         probe.restore();
         const pressed = new Uint8Array(WINDOW_FRAMES * FRAME_BYTES);
         pressed.set(run(PRESS_FRAMES, button));
         pressed.set(run(WINDOW_FRAMES - PRESS_FRAMES, 0), PRESS_FRAMES * FRAME_BYTES);
-        return pressed;
+        return take(pressed);
     };
     /** Plays the coming window once per button, then rewinds so it can be played left alone. */
     const replayWindow = (windowIndex: number) => {
@@ -301,7 +466,7 @@ export function collectScanEvidence(probe: VoiceProbe, observer: ScanObserver = 
         const listening = phase !== 'intro';
         const tapStart = phase === 'start' || (phase === 'play' && periodsInPhase % PLAY_START_EVERY_PERIODS === 0);
         const replays = listening ? replayWindow(windows++) : [];
-        const leftAlone = run(WINDOW_FRAMES, 0);
+        const leftAlone = take(run(WINDOW_FRAMES, 0));
         // Start goes after the window, so a pause jingle has faded before the next window listens.
         const rest = tapStart
             ? [run(START_TAP_FRAMES, JOYPAD.START), run(PERIOD_FRAMES - WINDOW_FRAMES - START_TAP_FRAMES, 0)]
@@ -312,7 +477,7 @@ export function collectScanEvidence(probe: VoiceProbe, observer: ScanObserver = 
             observer.onWindow?.({ ...report, phase, tappedStart: tapStart });
         }
 
-        const next = nextPhase(phase, periodsInPhase + 1, hasSound(leftAlone) || rest.some(hasSound));
+        const next = nextPhase(phase, periodsInPhase + 1, hasSound(leftAlone.trace) || rest.some(hasSound));
         periodsInPhase = next === phase ? periodsInPhase + 1 : 0;
         phase = next;
         observer.onProgress?.(Math.min(1, ++periods / maxPeriods));
@@ -344,12 +509,52 @@ export function classifyChannels(evidence: ScanEvidence): ChannelVerdict[] {
     });
 }
 
+/** The instruments that sounded unprompted again and again and that no button press set off. */
+export function findMusicInstruments(evidence: ScanEvidence): number[] {
+    return [...evidence.instruments]
+        .filter(
+            ([, instrument]) =>
+                instrument.steadyWindows >= MUSIC_INSTRUMENT_WINDOWS && instrument.responses < MIN_EFFECT_RESPONSES,
+        )
+        .map(([fingerprint]) => fingerprint);
+}
+
+/** Picks the way of muting that takes the most music away without touching the effects. */
+export function chooseMuteMethod(
+    evidence: ScanEvidence,
+    channels: ChannelVerdict[],
+    musicInstruments: number[],
+): MuteMethod {
+    const framesOf = (items: number[][]) => items.flat().reduce((sum, frames) => sum + frames, 0);
+    const unprompted = framesOf(evidence.channels.map((channel) => [channel.steadyFrames]));
+    const onMusicChannels = framesOf(
+        channels
+            .filter((verdict) => verdict.role === 'music')
+            .map((v) => [evidence.channels[v.channel - 1].steadyFrames]),
+    );
+    const allInstruments = framesOf([...evidence.instruments.values()].map((instrument) => instrument.voiceFrames));
+    const onMusicInstruments = framesOf(
+        musicInstruments.map((fingerprint) => evidence.instruments.get(fingerprint)?.voiceFrames ?? []),
+    );
+
+    const byChannel = unprompted ? onMusicChannels / unprompted : 0;
+    const byInstrument = allInstruments ? onMusicInstruments / allInstruments : 0;
+    if (byChannel < CHANNEL_MUTE_COVERAGE && byInstrument > byChannel) {
+        return 'instruments';
+    }
+    return byChannel > 0 ? 'channels' : 'none';
+}
+
 export function scanForMusic(probe: VoiceProbe, onProgress?: (fraction: number) => void): MusicScanResult {
     const evidence = collectScanEvidence(probe, { onProgress });
+    const channels = classifyChannels(evidence);
+    const musicInstruments = findMusicInstruments(evidence);
     return {
-        channels: classifyChannels(evidence),
+        channels,
         framesEmulated: evidence.framesEmulated,
         heardAudio: evidence.windows + evidence.sceneChanges > 0,
+        musicInstruments,
+        muteBy: chooseMuteMethod(evidence, channels, musicInstruments),
         version: MUSIC_SCAN_VERSION,
     };
 }

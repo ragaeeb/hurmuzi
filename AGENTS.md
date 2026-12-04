@@ -43,8 +43,10 @@ src/
 │   │   ├── types.ts             # Shared type definitions
 │   │   ├── utils.ts             # Core parsing & ROM format validation
 │   │   ├── channelState.ts      # Channel muting & solo state management
+│   │   ├── instrumentMute.ts    # Silences instruments in sound memory
 │   │   ├── musicScan.ts         # Deterministic music/effects channel scan
 │   │   ├── musicScanWorker.ts   # Web Worker entry point for the scan
+│   │   ├── playerSoundMemory.ts # Finds the playing game's sound memory in the core
 │   │   ├── voiceProbe.ts        # Wrapper around the headless Snes9x voice probe
 │   │   └── __tests__/           # Unit tests
 │   └── storage/
@@ -55,6 +57,7 @@ src/
 │       └── __tests__/           # Unit tests
 └── hooks/
     ├── useChannelMixer.ts       # Audio channel state management hook
+    ├── useInstrumentMute.ts     # Keeps the music instruments silenced while playing
     ├── useMusicScan.ts          # Runs or recalls the music scan for a ROM
     └── useEmulatorSetup.ts      # Emulator initialization & iframe lifecycle
 ```
@@ -85,11 +88,20 @@ Which channels carry music is worked out by a deterministic scan, not by listeni
 2. **Script**: `lib/emulator/musicScan.ts` runs the ROM from power-on with a fixed input script: wait for the first sound, tap Start to get past the title and menus, then keep going with an occasional Start tap. The same ROM always gives the same result.
 3. **Evidence**: every two seconds the scan replays one second of the game several times, each with a different button held, and compares that with the same second left alone. A voice that sounds the same either way is music; a voice that changes when a button is pressed is playing sound effects.
 4. **Verdict**: each channel is `music`, `effects`, `shared` (music that effects cut in on) or `unused`. The mixer offers to mute the `music` channels; `shared` ones are left on so effects are not lost.
-5. **Where it runs**: in a Web Worker (`useMusicScan`), started when a ROM loads. Results are cached per ROM in localStorage and invalidated by bumping `MUSIC_SCAN_VERSION`.
+5. **Instruments**: the same evidence is kept per instrument (a sample, recognised by a fingerprint of its content). When the `music` channels hold less than three quarters of what sounds unprompted, the game shares its channels (Street Fighter II) or has no fixed channels at all (The Lion King gives every note to whichever voice is free). The scan then says `muteBy: 'instruments'` and lists the instruments that only ever played music.
+6. **Where it runs**: in a Web Worker (`useMusicScan`), started when a ROM loads. Results are cached per ROM in localStorage and invalidated by bumping `MUSIC_SCAN_VERSION`.
 
-It is a best-effort guess: the script only reaches the first minutes of a game, and games that share every channel between music and effects have nothing safe to mute.
+It is a best-effort guess: the script only reaches the first minutes of a game, and an instrument that a game uses for both music and effects is left on.
 
-`bun run scan <rom>` runs the same scan from the command line, prints the evidence per channel, and measures on the real audio output how much unprompted sound the suggested mute removes and how much button-press sound it keeps (`--timeline`, `--screens=<dir>` and `--mute=1,2` help when a verdict looks wrong). Snes9x is licensed for non-commercial use only; see `core/snes9x-probe/README.md`.
+### Muting by Instrument
+
+The core's channel options cannot mute an instrument, so `lib/emulator/instrumentMute.ts` does it in the game's own sound memory: the sound chip looks every sample up in a directory, and pointing an entry at a silent sample mutes that instrument on all channels. Putting the entry back unmutes it, with no reload.
+
+- **Reaching sound memory**: EmulatorJS has no call for it. `lib/emulator/playerSoundMemory.ts` takes a save state, which holds a copy of sound memory and of the DSP registers, and finds the originals by content in the core's memory (`gameManager.Module.HEAPU8`). This depends on the Snes9x save state layout; when it fails the panel says the instruments could not be reached.
+- **Staying muted**: games load new samples as they go, so `useInstrumentMute` re-applies the mute ten times a second. It needs a few unused bytes of sound memory for the silent sample and moves it if the game takes them back.
+- **Preference**: whether the music is muted this way is saved per ROM (`snes-music-muted-<rom>`).
+
+`bun run scan <rom>` runs the same scan from the command line, prints the evidence per channel, and measures on the real audio output how much unprompted sound each way of muting removes and how much button-press sound it keeps (`--timeline`, `--instruments`, `--screens=<dir>` and `--mute=1,2` help when a verdict looks wrong). Snes9x is licensed for non-commercial use only; see `core/snes9x-probe/README.md`.
 
 ### State Management Pattern
 

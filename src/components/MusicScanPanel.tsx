@@ -1,3 +1,4 @@
+import type { InstrumentMuteStatus } from '@/hooks/useInstrumentMute';
 import type { MusicScanState } from '@/hooks/useMusicScan';
 import type { ChannelRole } from '@/lib/emulator/musicScan';
 
@@ -8,6 +9,46 @@ interface MusicScanPanelProps {
     disabled: boolean;
     /** Mutes the given channels (zero-based). */
     onMute: (channelIndexes: number[]) => void;
+    /** For games whose music is muted by instrument instead of by channel. */
+    instrumentMute?: InstrumentMuteControl;
+}
+
+export interface InstrumentMuteControl {
+    /** Whether the user asked for the music instruments to be muted. */
+    wanted: boolean;
+    status: InstrumentMuteStatus;
+    onToggle: () => void;
+}
+
+const ACTION_BUTTON = 'mt-1 w-full rounded-md border px-2 py-1 font-semibold text-[11px] transition-all duration-150';
+const ACTION_BUTTON_ON =
+    'border-purple-500/30 bg-purple-600/25 text-purple-200 hover:border-purple-400/60 hover:bg-purple-600/40 active:scale-[0.98]';
+const ACTION_BUTTON_OFF = 'cursor-not-allowed border-white/5 bg-[#18182e] text-zinc-500';
+
+/** Shown when music and effects share channels: one switch that silences the music instruments. */
+function InstrumentMutePanel({ control, disabled }: { control: InstrumentMuteControl; disabled: boolean }) {
+    const unavailable = control.status === 'unavailable';
+    return (
+        <div
+            className="mb-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2 py-1.5"
+            title="Best guess from a scripted playthrough • saved per ROM"
+        >
+            <p className="text-[10px] text-zinc-400">
+                {unavailable
+                    ? 'Music and effects share channels in this game, and its instruments could not be reached to mute them.'
+                    : 'Music and effects share channels in this game, so the music is muted by instrument instead.'}
+            </p>
+            <button
+                type="button"
+                onClick={control.onToggle}
+                disabled={disabled || unavailable}
+                aria-pressed={control.wanted}
+                className={`${ACTION_BUTTON} ${disabled || unavailable ? ACTION_BUTTON_OFF : ACTION_BUTTON_ON}`}
+            >
+                {control.wanted && !unavailable ? 'Unmute music' : 'Mute music'}
+            </button>
+        </div>
+    );
 }
 
 const ROLE_ROWS: { role: ChannelRole; label: string; className: string }[] = [
@@ -16,7 +57,7 @@ const ROLE_ROWS: { role: ChannelRole; label: string; className: string }[] = [
     { className: 'text-emerald-300', label: 'Effects', role: 'effects' },
 ];
 
-export default function MusicScanPanel({ scan, channels, disabled, onMute }: MusicScanPanelProps) {
+export default function MusicScanPanel({ scan, channels, disabled, onMute, instrumentMute }: MusicScanPanelProps) {
     if (scan.status === 'idle') {
         return null;
     }
@@ -61,6 +102,10 @@ export default function MusicScanPanel({ scan, channels, disabled, onMute }: Mus
         return <p className="mb-2 px-1 text-[10px] text-zinc-500">The music scan heard no sound from this game.</p>;
     }
 
+    if (scan.result.muteBy === 'instruments' && instrumentMute) {
+        return <InstrumentMutePanel control={instrumentMute} disabled={disabled} />;
+    }
+
     const musicIndexes = scan.result.channels.filter((c) => c.role === 'music').map((c) => c.channel - 1);
     const stillPlaying = musicIndexes.filter((index) => channels[index]);
 
@@ -90,11 +135,7 @@ export default function MusicScanPanel({ scan, channels, disabled, onMute }: Mus
                     type="button"
                     onClick={() => onMute(stillPlaying)}
                     disabled={disabled || stillPlaying.length === 0}
-                    className={`mt-1 w-full rounded-md border px-2 py-1 font-semibold text-[11px] transition-all duration-150 active:scale-[0.98] ${
-                        disabled || stillPlaying.length === 0
-                            ? 'cursor-not-allowed border-white/5 bg-[#18182e] text-zinc-500'
-                            : 'border-purple-500/30 bg-purple-600/25 text-purple-200 hover:border-purple-400/60 hover:bg-purple-600/40'
-                    }`}
+                    className={`${ACTION_BUTTON} ${disabled || stillPlaying.length === 0 ? ACTION_BUTTON_OFF : ACTION_BUTTON_ON}`}
                 >
                     {stillPlaying.length === 0 ? 'Music channels muted' : 'Mute music channels'}
                 </button>

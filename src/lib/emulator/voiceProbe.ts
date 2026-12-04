@@ -1,3 +1,5 @@
+import { describeSoundMemory, SOUND_MEMORY_BYTES, type SoundMemory, sampleFingerprint } from './instrumentMute';
+
 /**
  * Headless Snes9x voice probe (core/snes9x-probe). It runs a ROM without video or audio output
  * and reports the state of the eight S-DSP voices once per emulated frame.
@@ -30,6 +32,8 @@ export interface VoiceProbe {
     save(): void;
     /** Rewinds to the last {@link VoiceProbe.save}. */
     restore(): void;
+    /** Identifies the sample a voice set to `sample` plays right now by its content. */
+    sampleFingerprint(sample: number): number;
 }
 
 /** The Emscripten module produced by core/snes9x-probe/build.sh. */
@@ -42,6 +46,16 @@ export interface ProbeModule {
     _probe_restore(): number;
     _probe_run(frames: number, joypad: number, out: number): number;
     _probe_save(): number;
+    _probe_dsp_register(address: number): number;
+    _probe_sound_ram(): number;
+}
+
+/** The probe's sound memory as it is right now. The view goes stale when the game runs on. */
+export function probeSoundMemory(module: ProbeModule): SoundMemory {
+    const start = module._probe_sound_ram();
+    return describeSoundMemory(module.HEAPU8.subarray(start, start + SOUND_MEMORY_BYTES), (address) =>
+        module._probe_dsp_register(address),
+    );
 }
 
 /** Envelope level (0–2047) of `voice` in frame `frame` of a trace. Zero means the voice is silent. */
@@ -92,6 +106,9 @@ export function createVoiceProbe(module: ProbeModule, rom: Uint8Array): VoicePro
             module._probe_run(frames, joypad, buffer);
             // HEAPU8 is re-read every call: growing the wasm memory replaces the view.
             return module.HEAPU8.slice(buffer, buffer + frames * FRAME_BYTES);
+        },
+        sampleFingerprint(sample) {
+            return sampleFingerprint(probeSoundMemory(module), sample);
         },
         save() {
             if (!module._probe_save()) {

@@ -1,16 +1,32 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { classifyChannels, collectScanEvidence, type WindowReport } from '../src/lib/emulator/musicScan';
-import { createVoiceProbe, type ProbeModule, type VoiceProbe } from '../src/lib/emulator/voiceProbe';
+import { createInstrumentMute, muteInstruments } from '../src/lib/emulator/instrumentMute';
+import {
+    chooseMuteMethod,
+    classifyChannels,
+    collectScanEvidence,
+    findMusicInstruments,
+    type WindowReport,
+} from '../src/lib/emulator/musicScan';
+import {
+    createVoiceProbe,
+    FRAME_BYTES,
+    type ProbeModule,
+    probeSoundMemory,
+    type VoiceProbe,
+} from '../src/lib/emulator/voiceProbe';
 
-// Harness for the music-channel scan: prints the evidence behind each verdict and then measures,
-// on the game's real audio output, what muting the suggested channels does.
-// usage: bun scripts/scan-rom.ts [--timeline] [--mute=1,2,3] [--screens=<dir>] <rom> [<rom> ...]
-//   --timeline  prints every window: how busy each voice was (0-9), + / ~ where a press added or
-//               changed its sound.
-//   --mute      overrides the channels muted for the measurement (default: every `music` channel).
-//   --screens   writes <dir>/<rom>.bmp, one thumbnail per window in timeline order, to see how far
-//               the input script got into the game.
+// Harness for the music scan: prints the evidence behind each verdict and then measures, on the
+// game's real audio output, what muting the music channels does and what muting the music
+// instruments does.
+// usage: bun scripts/scan-rom.ts [--timeline] [--instruments] [--mute=1,2,3] [--screens=<dir>] <rom> [<rom> ...]
+//   --timeline     prints every window: how busy each voice was (0-9), + / ~ where a press added or
+//                  changed its sound.
+//   --instruments  prints the evidence per instrument: windows it sounded in unprompted, presses
+//                  that set it off, and how its notes are spread over the eight voices (0-9 each).
+//   --mute         overrides the channels muted for the measurement (default: every `music` channel).
+//   --screens      writes <dir>/<rom>.bmp, one thumbnail per window in timeline order, to see how
+//                  far the input script got into the game.
 
 interface HarnessModule extends ProbeModule {
     HEAPU16: Uint16Array;
@@ -39,6 +55,7 @@ const { default: createModule } = await import(`${root}snes9x-probe.mjs`);
 const wasmBinary = readFileSync(`${root}snes9x-probe.wasm`);
 const args = process.argv.slice(2);
 const timeline = args.includes('--timeline');
+const listInstruments = args.includes('--instruments');
 const screensDirectory = args.find((arg) => arg.startsWith('--screens='))?.slice(10);
 const muteOverride = args
     .find((arg) => arg.startsWith('--mute='))
@@ -97,10 +114,57 @@ function meterAudio(module: HarnessModule, probe: VoiceProbe, windows: WindowEne
             afterRestore = false;
             return trace;
         },
+        sampleFingerprint: (sample) => probe.sampleFingerprint(sample),
         save() {
             probe.save();
             current = { leftAlone: 0, pressed: [] };
         },
+    };
+}
+
+/** Everything the scan asked of the probe, so the same run can be repeated with something muted. */
+type Tape = (['save'] | ['restore'] | ['run', number, number])[];
+
+function recordTape(probe: VoiceProbe, tape: Tape): VoiceProbe {
+    return {
+        restore() {
+            tape.push(['restore']);
+            probe.restore();
+        },
+        run(frames, joypad) {
+            tape.push(['run', frames, joypad]);
+            return probe.run(frames, joypad);
+        },
+        sampleFingerprint: (sample) => probe.sampleFingerprint(sample),
+        save() {
+            tape.push(['save']);
+            probe.save();
+        },
+    };
+}
+
+/** How often the player re-applies the instrument mute, in frames. */
+const MUTE_EVERY_FRAMES = 6;
+
+/** Wraps a probe so the given instruments stay silenced, the way the player does it. */
+function silenceInstruments(module: HarnessModule, probe: VoiceProbe, fingerprints: ReadonlySet<number>): VoiceProbe {
+    const mute = createInstrumentMute();
+    const apply = () => muteInstruments(mute, probeSoundMemory(module), fingerprints);
+    return {
+        restore() {
+            probe.restore();
+            apply();
+        },
+        run(frames, joypad) {
+            const trace = new Uint8Array(frames * FRAME_BYTES);
+            for (let done = 0; done < frames; done += MUTE_EVERY_FRAMES) {
+                trace.set(probe.run(Math.min(MUTE_EVERY_FRAMES, frames - done), joypad), done * FRAME_BYTES);
+                apply();
+            }
+            return trace;
+        },
+        sampleFingerprint: (sample) => probe.sampleFingerprint(sample),
+        save: () => probe.save(),
     };
 }
 
@@ -141,16 +205,40 @@ function writeContactSheet(path: string, screens: Screen[]) {
     writeFileSync(path, bmp);
 }
 
-async function scan(path: string, mutedVoices: number, screens?: Screen[]) {
+async function loadProbe(path: string) {
     const module: HarnessModule = await createModule({ print: () => {}, printErr: () => {}, wasmBinary });
-    const probe = createVoiceProbe(module, readFileSync(path));
-    module._probe_mute(mutedVoices);
+    return { module, probe: createVoiceProbe(module, readFileSync(path)) };
+}
+
+async function scan(path: string, screens?: Screen[]) {
+    const { module, probe } = await loadProbe(path);
     const energy: WindowEnergy[] = [];
+    const tape: Tape = [];
     const reports: (WindowReport & { phase: string; tappedStart: boolean })[] = [];
-    const evidence = collectScanEvidence(meterAudio(module, probe, energy, screens), {
+    const evidence = collectScanEvidence(meterAudio(module, recordTape(probe, tape), energy, screens), {
         onWindow: (report) => reports.push(report),
     });
-    return { energy, evidence, reports };
+    return { energy, evidence, reports, tape };
+}
+
+/** Repeats a recorded scan with channels or instruments muted and returns the energy of every window. */
+async function replayMuted(path: string, tape: Tape, mutedVoices: number, mutedInstruments: ReadonlySet<number>) {
+    const { module, probe } = await loadProbe(path);
+    module._probe_mute(mutedVoices);
+    const energy: WindowEnergy[] = [];
+    const muted = meterAudio(
+        module,
+        mutedInstruments.size ? silenceInstruments(module, probe, mutedInstruments) : probe,
+        energy,
+    );
+    for (const [step, frames, joypad] of tape) {
+        if (step === 'run') {
+            muted.run(frames, joypad);
+        } else {
+            muted[step]();
+        }
+    }
+    return energy;
 }
 
 const percent = (value: number) => `${(value * 100).toFixed(0).padStart(3)}%`;
@@ -158,7 +246,7 @@ const percent = (value: number) => `${(value * 100).toFixed(0).padStart(3)}%`;
 for (const path of args.filter((arg) => !arg.startsWith('--'))) {
     const started = performance.now();
     const screens: Screen[] = [];
-    const { energy, evidence, reports } = await scan(path, 0, screensDirectory ? screens : undefined);
+    const { energy, evidence, reports, tape } = await scan(path, screensDirectory ? screens : undefined);
     const seconds = (performance.now() - started) / 1000;
     const verdicts = classifyChannels(evidence);
 
@@ -193,31 +281,50 @@ for (const path of args.filter((arg) => !arg.startsWith('--'))) {
         );
     }
 
-    // Same script again with the suggested channels gated out of the mix. Muting does not change
-    // the emulation, so the windows line up one to one.
-    const mutedChannels = muteOverride ?? verdicts.filter((v) => v.role === 'music').map((v) => v.channel);
-    const muted = await scan(
-        path,
-        mutedChannels.reduce((mask, channel) => mask | (1 << (channel - 1)), 0),
-    );
-    let unprompted = 0;
-    let unpromptedMuted = 0;
-    let effects = 0;
-    let effectsMuted = 0;
-    reports.forEach((report, index) => {
-        if (report.outcome !== 'counted') {
-            return;
-        }
-        unprompted += energy[index].leftAlone;
-        unpromptedMuted += muted.energy[index].leftAlone;
-        energy[index].pressed.forEach((pressed, replay) => {
-            // What a press adds on top of the same second left alone is the sound effect.
-            effects += Math.max(0, pressed - energy[index].leftAlone);
-            effectsMuted += Math.max(0, muted.energy[index].pressed[replay] - muted.energy[index].leftAlone);
+    const instruments = [...evidence.instruments].sort((a, b) => b[1].steadyWindows - a[1].steadyWindows);
+    for (const [fingerprint, instrument] of listInstruments ? instruments : []) {
+        const frames = instrument.voiceFrames.reduce((sum, voice) => sum + voice, 0);
+        const spread = instrument.voiceFrames.map((voice) => (frames ? Math.round((voice / frames) * 9) : 0)).join('');
+        console.log(
+            `  ${fingerprint.toString(16).padStart(8, '0')} windows ${String(instrument.steadyWindows).padStart(3)}` +
+                ` of ${evidence.instrumentWindows}  frames ${String(frames).padStart(5)}` +
+                `  responses ${String(instrument.responses).padStart(2)}  voices ${spread}`,
+        );
+    }
+
+    // Same script again with the suggestion applied. Muting does not change what the game does,
+    // so the windows line up one to one.
+    const measure = async (label: string, voices: number, fingerprints: ReadonlySet<number>) => {
+        const muted = await replayMuted(path, tape, voices, fingerprints);
+        let unprompted = 0;
+        let unpromptedMuted = 0;
+        let effects = 0;
+        let effectsMuted = 0;
+        reports.forEach((report, index) => {
+            if (report.outcome !== 'counted') {
+                return;
+            }
+            unprompted += energy[index].leftAlone;
+            unpromptedMuted += muted[index].leftAlone;
+            energy[index].pressed.forEach((pressed, replay) => {
+                // What a press adds on top of the same second left alone is the sound effect.
+                effects += Math.max(0, pressed - energy[index].leftAlone);
+                effectsMuted += Math.max(0, muted[index].pressed[replay] - muted[index].leftAlone);
+            });
         });
-    });
-    console.log(
-        `  muting CH ${mutedChannels.join(' ') || '(none)'}: ${percent(1 - unpromptedMuted / unprompted)} of unprompted sound removed, ` +
-            `${percent(effectsMuted / effects)} of button-press sound kept`,
+        console.log(
+            `  muting ${label}: ${percent(1 - unpromptedMuted / unprompted)} of unprompted sound removed, ` +
+                `${percent(effectsMuted / effects)} of button-press sound kept`,
+        );
+    };
+
+    const mutedChannels = muteOverride ?? verdicts.filter((v) => v.role === 'music').map((v) => v.channel);
+    await measure(
+        `CH ${mutedChannels.join(' ') || '(none)'}`,
+        mutedChannels.reduce((mask, channel) => mask | (1 << (channel - 1)), 0),
+        new Set(),
     );
+    const musicInstruments = findMusicInstruments(evidence);
+    await measure(`${musicInstruments.length} instruments`, 0, new Set(musicInstruments));
+    console.log(`  suggested: mute by ${chooseMuteMethod(evidence, verdicts, musicInstruments)}`);
 }

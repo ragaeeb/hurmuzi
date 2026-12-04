@@ -32,7 +32,7 @@ em++ -O3 -std=c++11 -fno-exceptions -fno-rtti \
     -o "$OUT/snes9x-probe.mjs" \
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node \
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864 \
-    -sEXPORTED_FUNCTIONS=_probe_frame_bytes,_probe_load,_probe_run,_probe_save,_probe_restore,_probe_mute,_probe_audio_energy,_probe_video,_probe_screen,_probe_screen_width,_probe_screen_height,_malloc,_free \
+    -sEXPORTED_FUNCTIONS=_probe_frame_bytes,_probe_load,_probe_run,_probe_save,_probe_restore,_probe_mute,_probe_sound_ram,_probe_dsp_register,_probe_audio_energy,_probe_video,_probe_screen,_probe_screen_width,_probe_screen_height,_malloc,_free \
     -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU16
 
 cp "$VENDOR/LICENSE" "$OUT/SNES9X-LICENSE.txt"

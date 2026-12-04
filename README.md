@@ -95,7 +95,7 @@ Paste a direct download link or GitHub raw URL (e.g. `https://raw.githubusercont
 
 1. **Launch**: Games automatically load and start in the responsive player workspace.
 2. **Channel Control**: Click channel buttons (CH 1–8) to mute or solo voices.
-3. **Music Channel Detection**: A few seconds after a game loads, the mixer labels each channel as music (♪), effects (FX) or both (♪+FX). Click **"Mute music channels"** to silence the music-only channels and keep the effects. The result is a best guess and is remembered per ROM.
+3. **Music Channel Detection**: A few seconds after a game loads, the mixer labels each channel as music (♪), effects (FX) or both (♪+FX). Click **"Mute music channels"** to silence the music-only channels and keep the effects. Some games play music and effects on the same channels; for those the mixer shows a **"Mute music"** switch that silences the music instruments instead, and switches back without a reload. The result is a best guess and is remembered per ROM.
 4. **Applying Changes**: Immediate muting occurs live; re-enabling channels uses a one-click reload that preserves game state.
 
 ### Keyboard Controls
@@ -131,8 +131,10 @@ hurmuzi/
 │   ├── lib/
 │   │   ├── emulator/
 │   │   │   ├── channelState.ts       # Muting, soloing & reload state logic
+│   │   │   ├── instrumentMute.ts     # Silences instruments in sound memory
 │   │   │   ├── musicScan.ts          # Deterministic music/effects channel scan
 │   │   │   ├── musicScanWorker.ts    # Web Worker that runs the scan
+│   │   │   ├── playerSoundMemory.ts  # Finds the playing game's sound memory
 │   │   │   ├── voiceProbe.ts         # Wrapper around the headless Snes9x voice probe
 │   │   │   ├── types.ts              # Emulator & channel type definitions
 │   │   │   └── utils.ts              # Core parsing & ROM format validation
@@ -142,6 +144,7 @@ hurmuzi/
 │   │       └── roms.ts               # OPFS & cached ROM management
 │   └── hooks/
 │       ├── useChannelMixer.ts        # Channel toggle & effective state hook
+│       ├── useInstrumentMute.ts      # Keeps the music instruments silenced
 │       ├── useMusicScan.ts           # Runs or recalls the music scan for a ROM
 │       └── useEmulatorSetup.ts       # Emulator iframe lifecycle hook
 ├── index.html                        # Vite entry

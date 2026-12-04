@@ -5,10 +5,11 @@ import type { CoreOption } from '@/lib/emulator/types';
 import { SNES_CHANNELS } from '@/lib/emulator/types';
 import { getAudioOptions } from '@/lib/emulator/utils';
 import ChannelButton from './ChannelButton';
-import MusicScanPanel from './MusicScanPanel';
+import MusicScanPanel, { type InstrumentMuteControl } from './MusicScanPanel';
 
 interface SoundChannelMixerProps {
     musicScan?: MusicScanState;
+    instrumentMute?: InstrumentMuteControl;
     onSetVariable: (key: string, value: string) => boolean;
     onReloadEmulator?: (pendingSettings: Record<string, string>) => Promise<void>;
     onSaveStates?: (states: boolean[]) => void;
@@ -18,8 +19,14 @@ interface SoundChannelMixerProps {
     romName?: string;
 }
 
+/** Channel roles mean nothing in a game that moves its music from channel to channel. */
+function channelRolesOf(scan: MusicScanState) {
+    return scan.status === 'done' && scan.result.muteBy !== 'instruments' ? scan.result.channels : null;
+}
+
 export default function SoundChannelMixer({
     musicScan = { status: 'idle' },
+    instrumentMute,
     onSetVariable,
     onReloadEmulator,
     onSaveStates,
@@ -29,6 +36,7 @@ export default function SoundChannelMixer({
     romName = '',
 }: SoundChannelMixerProps) {
     const [showOptions, setShowOptions] = useState(false);
+    const channelRoles = channelRolesOf(musicScan);
 
     const {
         channels,
@@ -89,7 +97,13 @@ export default function SoundChannelMixer({
             )}
 
             {hasChannelSupport !== false && (
-                <MusicScanPanel scan={musicScan} channels={channels} disabled={controlsDisabled} onMute={handleMute} />
+                <MusicScanPanel
+                    scan={musicScan}
+                    channels={channels}
+                    disabled={controlsDisabled}
+                    onMute={handleMute}
+                    instrumentMute={instrumentMute}
+                />
             )}
 
             {/* Channel matrix */}
@@ -106,7 +120,7 @@ export default function SoundChannelMixer({
                             isUIEnabled={isUIEnabled}
                             isEffectivelyPlaying={isEffectivelyPlaying}
                             needsReloadForThis={needsReloadForThis}
-                            role={musicScan.status === 'done' ? musicScan.result.channels[index].role : undefined}
+                            role={channelRoles?.[index].role}
                             disabled={controlsDisabled}
                             onToggle={() => handleToggle(index)}
                             onSolo={() => handleSolo(index)}

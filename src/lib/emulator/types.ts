@@ -12,6 +12,8 @@ export interface GameManagerInstance {
     getState?: () => Uint8Array;
     loadState?: (state: Uint8Array) => void;
     restart?: () => void;
+    /** The core's Emscripten module; HEAPU8 is everything the core has in memory. */
+    Module?: { HEAPU8?: Uint8Array };
 }
 
 export interface EmulatorInstance {

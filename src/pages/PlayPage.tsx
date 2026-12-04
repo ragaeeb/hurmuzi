@@ -1,12 +1,23 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { useMusicScan } from '@/hooks/useMusicScan';
+import { useInstrumentMute } from '@/hooks/useInstrumentMute';
+import { type MusicScanState, useMusicScan } from '@/hooks/useMusicScan';
 import { getSavedChannelStates, saveChannelStates } from '@/lib/storage/channelStates';
+import { getSavedInstrumentMute, saveInstrumentMute } from '@/lib/storage/musicScans';
 import { loadRomSource } from '@/lib/storage/roms';
 import type { CoreOption, GameEmulatorRef } from '@/components/GameEmulator';
 import SoundChannelMixer from '@/components/SoundChannelMixer';
 
 const GameEmulator = lazy(() => import('@/components/GameEmulator'));
+
+const NO_INSTRUMENTS: number[] = [];
+
+/** The instruments to silence, for games whose music is muted by instrument instead of by channel. */
+function instrumentsToMute(scan: MusicScanState): number[] {
+    return scan.status === 'done' && scan.result.muteBy === 'instruments'
+        ? scan.result.musicInstruments
+        : NO_INSTRUMENTS;
+}
 
 const EmulatorLoading = () => (
     <div className="flex h-full min-h-[480px] w-full items-center justify-center bg-[#0c0c1e]">
@@ -33,6 +44,9 @@ export default function PlayPage() {
     const source = searchParams.get('source');
     const viaWorker = searchParams.get('via') === 'worker';
     const musicScan = useMusicScan(romSource, romBlob);
+    const [musicMuteWanted, setMusicMuteWanted] = useState(false);
+    const musicInstruments = instrumentsToMute(musicScan);
+    const instrumentMuteStatus = useInstrumentMute(emulatorRef, gameStarted && musicMuteWanted, musicInstruments);
 
     useEffect(() => {
         let cancelled = false;
@@ -40,6 +54,7 @@ export default function PlayPage() {
         setCoreOptions([]);
         setSavedChannelStates(null);
         setRomSource('');
+        setMusicMuteWanted(false);
         setRomBlob(null);
         setRomError(null);
         setRomLoading(Boolean(source));
@@ -58,6 +73,7 @@ export default function PlayPage() {
                 setRomName(rom.name);
                 setRomSource(rom.source);
                 setSavedChannelStates(getSavedChannelStates(rom.source));
+                setMusicMuteWanted(getSavedInstrumentMute(rom.source));
             })
             .catch((error) => {
                 if (!cancelled) {
@@ -93,6 +109,11 @@ export default function PlayPage() {
             setGameStarted(false);
             await emulatorRef.current.reloadEmulator(pendingSettings);
         }
+    };
+
+    const handleToggleMusicMute = () => {
+        saveInstrumentMute(romSource, !musicMuteWanted);
+        setMusicMuteWanted(!musicMuteWanted);
     };
 
     const handleSaveChannelStates = (states: boolean[]) => {
@@ -246,6 +267,11 @@ export default function PlayPage() {
                         <SoundChannelMixer
                             key={romSource}
                             musicScan={musicScan}
+                            instrumentMute={{
+                                onToggle: handleToggleMusicMute,
+                                status: instrumentMuteStatus,
+                                wanted: musicMuteWanted,
+                            }}
                             onSetVariable={handleSetVariable}
                             onReloadEmulator={handleReloadEmulator}
                             onSaveStates={handleSaveChannelStates}

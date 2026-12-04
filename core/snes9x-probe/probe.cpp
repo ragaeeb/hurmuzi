@@ -212,6 +212,12 @@ PROBE_EXPORT double probe_audio_energy()
     return energy;
 }
 
+// Start of the 64 KB of sound memory: the sound driver, the sample directory and the samples.
+PROBE_EXPORT uint8_t *probe_sound_ram() { return SNES::smp.apuram; }
+
+// A global DSP register, e.g. 0x5d: the page of sound memory that holds the sample directory.
+PROBE_EXPORT int probe_dsp_register(int address) { return SNES::dsp.spc_dsp.read(address & 0x7f); }
+
 // Debug only: render frames (slow) so the last one can be read back as RGB565.
 PROBE_EXPORT void probe_video(int enable) { video_enabled = enable != 0; }
 PROBE_EXPORT const uint16_t *probe_screen() { return screen; }
