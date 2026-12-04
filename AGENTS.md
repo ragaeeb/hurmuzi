@@ -114,8 +114,8 @@ UI State (what user wants) → Effective State (what's actually playing)
 
 The home page opens on a **Library** tab listing games from a JSON array of `{ title, url, img? }`. The catalog lives in
 R2 (bucket `hurmuzi-roms`, key `catalog.json`), separate from deployments, and is served at `/catalog.json` by
-`src/worker.ts` (`Cache-Control: public, max-age=300, s-maxage=31536000`; the edge copy is purged on push). Override
-the URL with `VITE_ROM_CATALOG_URL` (e.g. the production URL when running `bun dev`, where the local R2 is empty).
+`src/worker.ts` (`Cache-Control: public, max-age=300, s-maxage=31536000`; the edge copy is purged on push). `bun dev` reads the production catalog by default (local R2 is empty); override the URL with
+`VITE_ROM_CATALOG_URL`.
 Maintain it with `bun run catalog:pull` / `bun run catalog:push` (uses the authenticated `cf` CLI, edits
 `./catalog.json`, gitignored; push validates, creates the bucket if missing, uploads and purges). `url` may be a direct ROM link or a zip; zips are
 unzipped in the browser (largest SNES ROM inside wins) and the extracted ROM is cached in OPFS keyed by source URL, so

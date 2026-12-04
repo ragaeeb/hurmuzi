@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { type CatalogEntry, filterCatalog, loadCatalog } from '@/lib/catalog/romCatalog';
 
-const CATALOG_URL = import.meta.env.VITE_ROM_CATALOG_URL || '/catalog.json';
+// The local dev R2 is empty, so dev reads the production catalog (the worker allows cross-origin reads).
+const CATALOG_URL =
+    import.meta.env.VITE_ROM_CATALOG_URL ||
+    (import.meta.env.DEV ? 'https://snes.al-iyaal.club/catalog.json' : '/catalog.json');
 
 interface RomCatalogProps {
     onSelect: (url: string) => void;

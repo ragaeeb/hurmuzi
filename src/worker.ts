@@ -34,6 +34,7 @@ export default {
 
         const response = new Response(await object.text(), {
             headers: {
+                'access-control-allow-origin': '*',
                 'cache-control': CACHE_CONTROL,
                 'content-type': 'application/json; charset=utf-8',
                 etag: object.httpEtag,
