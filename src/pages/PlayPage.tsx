@@ -201,12 +201,9 @@ export default function PlayPage() {
             {/* Main Game Workspace (Full-Width Responsive Dashboard) */}
             <main className="w-full flex-1 px-3 py-3">
                 <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_240px]">
-                    {/* Game screen: as large as the viewport allows while keeping 4:3 */}
+                    {/* Game screen: fills the column width, keeping 4:3 */}
                     <div className="flex justify-center">
-                        <div
-                            className="game-container relative w-full overflow-hidden rounded-xl border border-white/10 bg-[#0a0a1a] shadow-2xl"
-                            style={{ maxWidth: 'calc((100vh - 5.5rem) * 4 / 3)' }}
-                        >
+                        <div className="game-container relative w-full overflow-hidden rounded-xl border border-white/10 bg-[#0a0a1a] shadow-2xl">
                             <div className="relative aspect-[4/3] w-full bg-[#05050d]">
                                 <Suspense fallback={<EmulatorLoading />}>
                                     <GameEmulator
