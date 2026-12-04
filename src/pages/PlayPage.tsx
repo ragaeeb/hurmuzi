@@ -21,7 +21,7 @@ export default function PlayPage() {
     const [searchParams] = useSearchParams();
     const emulatorRef = useRef<GameEmulatorRef>(null);
 
-    const [drawerOpen, setDrawerOpen] = useState(false);
+    const [drawerOpen, setDrawerOpen] = useState(true);
     const [gameStarted, setGameStarted] = useState(false);
     const [coreOptions, setCoreOptions] = useState<CoreOption[]>([]);
     const [savedChannelStates, setSavedChannelStates] = useState<boolean[] | null>(null);
@@ -235,6 +235,14 @@ export default function PlayPage() {
                         drawerOpen ? 'translate-x-0' : 'translate-x-full'
                     }`}
                 >
+                        <button
+                            type="button"
+                            onClick={() => setDrawerOpen(false)}
+                            aria-label="Close side drawer"
+                            className="-mb-1 self-end rounded px-1.5 text-xs text-zinc-500 transition-colors hover:text-zinc-200"
+                        >
+                            ✕
+                        </button>
                         <SoundChannelMixer
                             key={romSource}
                             musicScan={musicScan}
