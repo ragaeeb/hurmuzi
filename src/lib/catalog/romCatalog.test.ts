@@ -1,24 +1,38 @@
 import { describe, expect, it } from 'bun:test';
-import { filterCatalog, isCatalogUrl, parseCatalog } from './romCatalog';
+import { filterCatalog, isCatalogUrl, parseCatalog, titleFromUrl } from './romCatalog';
 
 describe('parseCatalog', () => {
     it('should keep valid entries and drop malformed ones', () => {
         const entries = parseCatalog([
             { img: ' https://x.test/a.png ', title: ' Game A ', url: 'https://x.test/a.zip' },
             { title: 'No URL' },
+            { title: 42, url: 'https://x.test/c.sfc' },
             { title: 'Bad scheme', url: 'javascript:alert(1)' },
-            { title: '', url: 'https://x.test/b.sfc' },
+            { title: '  ', url: 'https://x.test/My%20Game%20(USA).zip' },
             null,
             { title: 'Game B', url: 'https://x.test/b.sfc' },
+            { url: 'https://x.test/dir/Super%20Game.v1.sfc?dl=1' },
         ]);
         expect(entries).toEqual([
             { img: 'https://x.test/a.png', title: 'Game A', url: 'https://x.test/a.zip' },
+            { title: 'My Game (USA)', url: 'https://x.test/My%20Game%20(USA).zip' },
             { title: 'Game B', url: 'https://x.test/b.sfc' },
+            { title: 'Super Game.v1', url: 'https://x.test/dir/Super%20Game.v1.sfc?dl=1' },
         ]);
     });
 
     it('should reject non-array JSON', () => {
         expect(() => parseCatalog({})).toThrow('JSON array');
+    });
+});
+
+describe('titleFromUrl', () => {
+    it('should use the decoded filename without extension', () => {
+        expect(titleFromUrl('https://x.test/a/Mighty%20Morphin%20Power%20Rangers%20(USA).zip')).toBe(
+            'Mighty Morphin Power Rangers (USA)',
+        );
+        expect(titleFromUrl('https://x.test/noext')).toBe('noext');
+        expect(titleFromUrl('https://x.test/bad%ZZ.sfc')).toBe('bad%ZZ');
     });
 });
 

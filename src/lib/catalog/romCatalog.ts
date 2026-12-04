@@ -1,7 +1,21 @@
 export interface CatalogEntry {
     img?: string;
+    /** Falls back to the URL's filename without its extension. */
     title: string;
     url: string;
+}
+
+/** Last path segment of the URL, percent-decoded, without its extension. */
+export function titleFromUrl(url: string): string {
+    const segment = new URL(url).pathname.split('/').filter(Boolean).pop() ?? '';
+    let name = segment;
+    try {
+        name = decodeURIComponent(segment);
+    } catch {
+        // keep the raw segment when it is not valid percent-encoding
+    }
+    const dot = name.lastIndexOf('.');
+    return (dot > 0 ? name.slice(0, dot) : name).trim();
 }
 
 function isHttpUrl(value: string): boolean {
@@ -13,7 +27,7 @@ function isHttpUrl(value: string): boolean {
     }
 }
 
-/** Keeps well-formed `{ title, url, img? }` entries (http/https links only); drops everything else. */
+/** Keeps well-formed `{ title?, url, img? }` entries (http/https links only); drops everything else. */
 export function parseCatalog(data: unknown): CatalogEntry[] {
     if (!Array.isArray(data)) {
         throw new Error('ROM catalog must be a JSON array');
@@ -25,10 +39,15 @@ export function parseCatalog(data: unknown): CatalogEntry[] {
             continue;
         }
         const { img, title, url } = item as Record<string, unknown>;
-        if (typeof title !== 'string' || typeof url !== 'string' || !title.trim() || !isHttpUrl(url)) {
+        if (typeof url !== 'string' || !isHttpUrl(url.trim()) || (title !== undefined && typeof title !== 'string')) {
             continue;
         }
-        const entry: CatalogEntry = { title: title.trim(), url: url.trim() };
+        const cleanUrl = url.trim();
+        const cleanTitle = (title as string | undefined)?.trim() || titleFromUrl(cleanUrl);
+        if (!cleanTitle) {
+            continue;
+        }
+        const entry: CatalogEntry = { title: cleanTitle, url: cleanUrl };
         if (typeof img === 'string' && img.trim()) {
             entry.img = img.trim();
         }

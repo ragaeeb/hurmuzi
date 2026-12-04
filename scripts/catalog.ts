@@ -49,7 +49,7 @@ async function push(file: string): Promise<void> {
     const raw = JSON.parse(await Bun.file(file).text());
     const entries = parseCatalog(raw);
     if (entries.length !== raw.length) {
-        throw new Error(`${raw.length - entries.length} invalid entr(ies): each needs a title and an http(s) url`);
+        throw new Error(`${raw.length - entries.length} invalid entr(ies): each needs an http(s) url (title is optional)`);
     }
 
     await ensureBucket();
