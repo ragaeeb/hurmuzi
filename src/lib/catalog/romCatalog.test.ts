@@ -55,5 +55,12 @@ describe('isCatalogUrl', () => {
         const entries = [{ title: 'A', url: 'https://x.test/a.zip' }];
         expect(isCatalogUrl(entries, 'https://x.test/a.zip')).toBe(true);
         expect(isCatalogUrl(entries, 'https://x.test/a.zip?x=1')).toBe(false);
+        expect(isCatalogUrl(entries, 'not a url')).toBe(false);
+    });
+
+    it('should match entries written with raw spaces and brackets', () => {
+        const entries = parseCatalog(['https://x.test/roms/Paperboy 2 (U) [!].zip']);
+        expect(entries[0].title).toBe('Paperboy 2 (U) [!]');
+        expect(isCatalogUrl(entries, new URL(entries[0].url).href)).toBe(true);
     });
 });

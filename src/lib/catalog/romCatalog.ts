@@ -70,6 +70,12 @@ export function filterCatalog(entries: CatalogEntry[], query: string): CatalogEn
     return needle ? entries.filter((entry) => entry.title.toLowerCase().includes(needle)) : entries;
 }
 
+/** Compares normalized URLs, so an entry with raw spaces matches its percent-encoded form. */
 export function isCatalogUrl(entries: CatalogEntry[], url: string): boolean {
-    return entries.some((entry) => entry.url === url);
+    try {
+        const target = new URL(url).href;
+        return entries.some((entry) => new URL(entry.url).href === target);
+    } catch {
+        return false;
+    }
 }
