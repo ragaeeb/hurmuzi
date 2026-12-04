@@ -159,7 +159,7 @@ export default function PlayPage() {
 
             {/* Top Bar Header */}
             <header className="sticky top-0 z-40 w-full border-white/10 border-b bg-[#090918]/80 backdrop-blur-md">
-                <div className="flex w-full items-center justify-between px-4 py-2.5 md:px-8">
+                <div className="flex w-full items-center justify-between px-3 py-1.5">
                     <div className="flex min-w-0 items-center gap-3">
                         <Link
                             to="/"
@@ -199,12 +199,14 @@ export default function PlayPage() {
             </header>
 
             {/* Main Game Workspace (Full-Width Responsive Dashboard) */}
-            <main className="w-full flex-1 px-4 py-4 md:px-8">
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                    {/* Left/Center Column: Game Screen Area */}
-                    <div className="flex flex-col gap-4 lg:col-span-8 xl:col-span-8">
-                        <div className="game-container relative w-full overflow-hidden rounded-2xl border border-white/10 bg-[#0a0a1a] shadow-2xl">
-                            {/* Emulator Container */}
+            <main className="w-full flex-1 px-3 py-3">
+                <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_240px]">
+                    {/* Game screen: as large as the viewport allows while keeping 4:3 */}
+                    <div className="flex justify-center">
+                        <div
+                            className="game-container relative w-full overflow-hidden rounded-xl border border-white/10 bg-[#0a0a1a] shadow-2xl"
+                            style={{ maxWidth: 'calc((100vh - 5.5rem) * 4 / 3)' }}
+                        >
                             <div className="relative aspect-[4/3] w-full bg-[#05050d]">
                                 <Suspense fallback={<EmulatorLoading />}>
                                     <GameEmulator
@@ -218,8 +220,8 @@ export default function PlayPage() {
                         </div>
                     </div>
 
-                    {/* Right Column: Audio Mixer & Quick Controls */}
-                    <div className="flex flex-col gap-4 lg:col-span-4 xl:col-span-4">
+                    {/* Side pane: compact mixer + controls */}
+                    <div className="flex flex-col gap-2">
                         <SoundChannelMixer
                             key={romSource}
                             musicScan={musicScan}
@@ -232,105 +234,28 @@ export default function PlayPage() {
                             romName={romSource}
                         />
 
-                        {/* Compact Keyboard Controls */}
-                        <div className="rounded-2xl border border-white/10 bg-[#101024]/80 p-4 shadow-xl backdrop-blur-md">
-                            <div className="mb-3 flex items-center justify-between">
-                                <h3 className="flex items-center gap-2 font-semibold text-xs text-zinc-200 tracking-tight">
-                                    <span>⌨️</span> Keyboard Controls
-                                </h3>
-                                <span className="font-mono text-[10px] text-zinc-500">Player 1</span>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-2 text-xs">
-                                <div className="space-y-1.5 rounded-xl border border-white/5 bg-white/[0.02] p-2.5">
-                                    <div className="font-medium font-mono text-[10px] text-cyan-400 uppercase tracking-wider">
-                                        Movement
-                                    </div>
-                                    <div className="flex items-center justify-between text-zinc-400">
-                                        <span>D-Pad</span>
-                                        <span className="flex gap-1">
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                ↑
-                                            </kbd>
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                ↓
-                                            </kbd>
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                ←
-                                            </kbd>
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                →
-                                            </kbd>
-                                        </span>
-                                    </div>
-                                    <div className="flex items-center justify-between text-zinc-400">
-                                        <span>Start / Select</span>
-                                        <span className="flex gap-1">
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                Enter
-                                            </kbd>
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                Shift
-                                            </kbd>
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <div className="space-y-1.5 rounded-xl border border-white/5 bg-white/[0.02] p-2.5">
-                                    <div className="font-medium font-mono text-[10px] text-purple-400 uppercase tracking-wider">
-                                        Buttons
-                                    </div>
-                                    <div className="flex items-center justify-between text-zinc-400">
-                                        <span>A / B</span>
-                                        <span className="flex gap-1">
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                S
-                                            </kbd>
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                A
-                                            </kbd>
-                                        </span>
-                                    </div>
-                                    <div className="flex items-center justify-between text-zinc-400">
-                                        <span>X / Y</span>
-                                        <span className="flex gap-1">
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                W
-                                            </kbd>
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                Q
-                                            </kbd>
-                                        </span>
-                                    </div>
-                                    <div className="flex items-center justify-between text-zinc-400">
-                                        <span>L / R</span>
-                                        <span className="flex gap-1">
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                Z
-                                            </kbd>
-                                            <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
-                                                X
-                                            </kbd>
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-[11px] text-zinc-400">
-                                <span>
-                                    ⚡ Fast-Forward:{' '}
-                                    <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
-                                        Space
-                                    </kbd>
-                                </span>
-                                <span>
-                                    Fullscreen:{' '}
-                                    <kbd className="rounded border border-white/10 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
-                                        F11
-                                    </kbd>
-                                </span>
-                            </div>
-                        </div>
+                        <details className="group rounded-xl border border-white/10 bg-[#101024]/80 px-2.5 py-1.5 text-[10px] text-zinc-400">
+                            <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-zinc-300 text-xs">
+                                <span>⌨️ Keyboard</span>
+                                <span className="font-mono text-[9px] text-zinc-500 group-open:hidden">show</span>
+                            </summary>
+                            <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 font-mono">
+                                <dt>D-Pad</dt>
+                                <dd className="text-zinc-200">Arrow keys</dd>
+                                <dt>Start / Select</dt>
+                                <dd className="text-zinc-200">Enter / Shift</dd>
+                                <dt>A / B</dt>
+                                <dd className="text-zinc-200">S / A</dd>
+                                <dt>X / Y</dt>
+                                <dd className="text-zinc-200">W / Q</dd>
+                                <dt>L / R</dt>
+                                <dd className="text-zinc-200">Z / X</dd>
+                                <dt>Fast-forward</dt>
+                                <dd className="text-zinc-200">Space</dd>
+                                <dt>Fullscreen</dt>
+                                <dd className="text-zinc-200">F11</dd>
+                            </dl>
+                        </details>
                     </div>
                 </div>
             </main>

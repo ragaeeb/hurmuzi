@@ -55,26 +55,21 @@ export default function SoundChannelMixer({
     );
 
     return (
-        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#101024]/90 p-4 shadow-xl backdrop-blur-md">
+        <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[#101024]/90 p-2 shadow-xl backdrop-blur-md">
             {/* Header */}
-            <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-cyan-500/10 text-cyan-400 text-xs">
-                        🎛️
-                    </span>
-                    <h3 className="font-semibold text-sm text-zinc-200 tracking-tight">Audio Channels</h3>
-                </div>
+            <div className="mb-1.5 flex items-center justify-between">
+                <h3 className="font-semibold text-xs text-zinc-200 tracking-tight">🎛️ Audio</h3>
 
                 <button
                     type="button"
                     onClick={handleToggleAll}
                     disabled={controlsDisabled}
-                    className={`relative overflow-hidden rounded-full px-3 py-1 font-medium text-xs tracking-tight transition-all duration-150 active:scale-95 ${
+                    className={`rounded-full px-2 py-0.5 font-medium text-[10px] tracking-tight transition-all duration-150 active:scale-95 ${
                         controlsDisabled
                             ? 'cursor-not-allowed border border-white/5 bg-zinc-900 text-zinc-600'
                             : allEnabled
-                              ? 'border border-red-500/30 bg-red-500/15 text-red-300 shadow-[0_0_10px_rgba(239,68,68,0.15)] hover:border-red-500/50 hover:bg-red-500/25'
-                              : 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.15)] hover:border-emerald-500/50 hover:bg-emerald-500/25'
+                              ? 'border border-red-500/30 bg-red-500/15 text-red-300 hover:border-red-500/50 hover:bg-red-500/25'
+                              : 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:border-emerald-500/50 hover:bg-emerald-500/25'
                     }`}
                 >
                     {allEnabled ? 'Mute All' : 'Enable All'}
@@ -82,14 +77,14 @@ export default function SoundChannelMixer({
             </div>
 
             {disabled && (
-                <p className="mb-3 rounded-lg border border-white/5 bg-white/[0.02] p-2 text-center text-xs text-zinc-500">
+                <p className="mb-1.5 text-center text-[10px] text-zinc-500">
                     Start the game to enable controls
                 </p>
             )}
 
             {!disabled && hasChannelSupport === false && (
-                <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2">
-                    <p className="text-amber-400 text-xs">⚠️ Sound channel options not found in this core.</p>
+                <div className="mb-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1">
+                    <p className="text-[10px] text-amber-400">⚠️ Sound channel options not found in this core.</p>
                 </div>
             )}
 
@@ -98,7 +93,7 @@ export default function SoundChannelMixer({
             )}
 
             {/* Channel matrix */}
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 gap-1">
                 {SNES_CHANNELS.map((channel, index) => {
                     const isUIEnabled = channels[index];
                     const isEffectivelyPlaying = effectiveAudioState[index];
@@ -122,12 +117,12 @@ export default function SoundChannelMixer({
 
             {/* Pending reload alert & button */}
             {!disabled && needsReload && (
-                <div className="mt-3 border-white/10 border-t pt-3">
+                <div className="mt-2 border-white/10 border-t pt-2">
                     <button
                         type="button"
                         onClick={applyWithReload}
                         disabled={isApplying || !onReloadEmulator}
-                        className={`group relative w-full overflow-hidden rounded-xl border px-4 py-2.5 font-bold text-xs tracking-tight transition-all duration-200 active:scale-[0.98] ${
+                        className={`group relative w-full overflow-hidden rounded-lg border px-2 py-1.5 font-bold text-[11px] tracking-tight transition-all duration-200 active:scale-[0.98] ${
                             isApplying
                                 ? 'cursor-wait border-cyan-500/20 bg-cyan-950/30 text-cyan-400'
                                 : 'animate-pulse-glow border-cyan-400/60 bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-[0_0_20px_rgba(6,182,212,0.4)] hover:brightness-110'
@@ -143,20 +138,20 @@ export default function SoundChannelMixer({
                             ) : (
                                 <>
                                     <span>🔊</span>
-                                    <span>Apply Changes (Preserves Game State)</span>
+                                    <span>Apply (keeps game state)</span>
                                 </>
                             )}
                         </span>
                     </button>
-                    <p className="mt-1.5 text-center font-mono text-[9px] text-amber-400/80">
-                        Unmuting requires restarting audio engine. Game state will be restored.
+                    <p className="mt-1 text-center font-mono text-[9px] text-amber-400/80">
+                        Unmuting restarts audio; game state is restored.
                     </p>
                 </div>
             )}
 
             {/* Core audio options dropdown */}
             {!disabled && audioOptions.length > 0 && (
-                <div className="mt-3 border-white/5 border-t pt-2">
+                <div className="mt-2 border-white/5 border-t pt-1.5">
                     <button
                         type="button"
                         onClick={() => setShowOptions(!showOptions)}
@@ -194,13 +189,6 @@ export default function SoundChannelMixer({
                     )}
                 </div>
             )}
-
-            {/* Footer status */}
-                <div className="mt-3 border-white/5 border-t pt-2">
-                <p className="text-center font-mono text-[9px] text-zinc-500">
-                    SNES SPC700 Audio • Settings saved per ROM
-                </p>
-            </div>
         </div>
     );
 }

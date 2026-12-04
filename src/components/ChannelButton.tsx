@@ -49,35 +49,45 @@ export default function ChannelButton({
           ? `Mute ${channel.name}${roleNote}`
           : `Unmute ${channel.name}${roleNote}`;
 
+    const stateColor = !isUIEnabled
+        ? 'text-red-400/70'
+        : needsReloadForThis
+          ? 'text-amber-400'
+          : isLikelyMusic
+            ? 'text-purple-300'
+            : 'text-zinc-300';
+
     return (
-        <div className="group/channel flex flex-col items-center gap-1">
-            {/* Channel toggle button */}
+        <div className="group/channel relative">
             <button
                 type="button"
                 onClick={onToggle}
                 disabled={disabled}
                 aria-label={toggleLabel}
-                className={`relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg border transition-all duration-150 active:scale-95 ${
+                className={`relative flex h-9 w-full items-end justify-center overflow-hidden rounded-md border pb-1 transition-all duration-150 active:scale-95 ${
                     disabled
                         ? 'cursor-not-allowed border-white/5 bg-[#141424] opacity-50'
                         : isUIEnabled
                           ? needsReloadForThis
-                              ? 'border-amber-500/40 bg-gradient-to-b from-amber-500/15 to-amber-900/20 shadow-[0_0_12px_rgba(245,158,11,0.15)] hover:border-amber-400/60'
+                              ? 'border-amber-500/40 bg-amber-500/10 hover:border-amber-400/60'
                               : isLikelyMusic
-                                ? 'border-purple-500/50 bg-gradient-to-b from-purple-900/30 to-[#121224] shadow-[0_0_14px_rgba(168,85,247,0.2)] hover:border-purple-400'
-                                : 'border-white/10 bg-gradient-to-b from-[#1e1e36] to-[#121224] shadow-md hover:border-cyan-400/40 hover:shadow-[0_0_14px_rgba(6,182,212,0.15)]'
+                                ? 'border-purple-500/50 bg-purple-900/25 hover:border-purple-400'
+                                : 'border-white/10 bg-[#181830] hover:border-cyan-400/40'
                           : 'border-red-500/20 bg-[#0d0d1a] opacity-70 hover:border-red-500/40 hover:opacity-90'
                 }`}
                 title={toggleLabel}
             >
-                {/* Subtle top light sheen */}
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+                {/* Channel number + scan verdict */}
+                <span
+                    className={`absolute top-0.5 left-1 flex items-center gap-0.5 font-medium font-mono text-[9px] leading-none ${stateColor}`}
+                >
+                    {channel.id}
+                    {badge && <span className={`text-[7px] ${badge.className}`}>{badge.text}</span>}
+                </span>
 
                 {/* LED indicator */}
-                <div
-                    className={`absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full transition-all duration-300 ${
-                        isLive ? 'scale-110' : ''
-                    }`}
+                <span
+                    className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full transition-all duration-300"
                     style={{
                         backgroundColor: isLive
                             ? channel.color
@@ -86,51 +96,27 @@ export default function ChannelButton({
                               : isUIEnabled
                                 ? '#3a3a5a'
                                 : '#ef4444',
-                        boxShadow: isLive
-                            ? `0 0 8px ${channel.color}, 0 0 2px #fff`
-                            : needsReloadForThis
-                              ? '0 0 6px rgba(245,158,11,0.6)'
-                              : !isUIEnabled
-                                ? '0 0 4px rgba(239,68,68,0.5)'
-                                : 'none',
+                        boxShadow: isLive ? `0 0 6px ${channel.color}` : 'none',
                     }}
                 />
 
-                {/* Pending reload indicator */}
-                {needsReloadForThis && !disabled && (
-                    <div className="absolute top-1 left-1 font-mono text-[9px] text-amber-400 motion-safe:animate-pulse">
-                        ⏳
-                    </div>
-                )}
-
-                {/* Music scan verdict */}
-                {badge && (
-                    <div
-                        className={`absolute bottom-1 left-1 rounded bg-black/60 px-1 font-mono text-[8px] font-semibold ${badge.className}`}
-                    >
-                        {badge.text}
-                    </div>
-                )}
-
                 {/* Muted X indicator */}
                 {!isUIEnabled && !disabled && (
-                    <div className="absolute inset-0 flex items-center justify-center">
-                        <span className="font-bold text-lg text-red-400/50">✕</span>
-                    </div>
+                    <span className="absolute inset-0 flex items-center justify-center font-bold text-red-400/40 text-sm">
+                        ✕
+                    </span>
                 )}
 
-                {/* Waveform / Equalizer icon */}
-                <div
-                    className={`flex h-5 items-end gap-[2px] transition-opacity ${
+                {/* Equalizer */}
+                <span
+                    className={`flex h-3 items-end gap-[1.5px] transition-opacity ${
                         !isUIEnabled ? 'opacity-15' : needsReloadForThis ? 'opacity-40' : 'opacity-90'
                     }`}
                 >
-                    {[0.35, 0.7, 1, 0.55, 0.85, 0.45, 0.75].map((height, idx) => (
-                        <div
+                    {[0.35, 0.7, 1, 0.55, 0.85].map((height, idx) => (
+                        <span
                             key={height}
-                            className={`w-[2.5px] rounded-full transition-all ${
-                                isLive ? EQ_ANIMATIONS[idx % EQ_ANIMATIONS.length] : ''
-                            }`}
+                            className={`w-[2px] rounded-full ${isLive ? EQ_ANIMATIONS[idx % EQ_ANIMATIONS.length] : ''}`}
                             style={{
                                 backgroundColor: isLive
                                     ? channel.color
@@ -142,43 +128,27 @@ export default function ChannelButton({
                                             : '#555577'
                                         : '#33334d',
                                 height: isLive ? undefined : `${height * 100}%`,
-                                minHeight: '3px',
+                                minHeight: '2px',
                             }}
                         />
                     ))}
-                </div>
+                </span>
             </button>
 
-            {/* Channel label */}
-            <div className="flex items-center gap-1">
-                <span
-                    className={`font-medium font-mono text-[10px] tracking-tight transition-colors ${
-                        !isUIEnabled
-                            ? 'text-red-400/60'
-                            : needsReloadForThis
-                              ? 'text-amber-400'
-                              : isLikelyMusic
-                                ? 'font-semibold text-purple-300'
-                                : 'text-zinc-300 group-hover/channel:text-cyan-300'
-                    }`}
-                >
-                    {channel.name}
-                </span>
-            </div>
-
-            {/* Solo button */}
+            {/* Solo */}
             <button
                 type="button"
                 onClick={onSolo}
                 disabled={disabled}
-                className={`rounded border px-1.5 py-0.5 font-mono font-semibold text-[8px] uppercase tracking-wider transition-all duration-150 active:scale-90 ${
+                aria-label={`Solo ${channel.name}`}
+                className={`absolute right-0.5 bottom-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-sm font-mono font-semibold text-[8px] leading-none transition-all duration-150 active:scale-90 ${
                     disabled
-                        ? 'cursor-not-allowed border-transparent text-zinc-600'
-                        : 'border-white/5 bg-[#121224] text-zinc-400 hover:border-amber-400/40 hover:bg-amber-500/10 hover:text-amber-300 hover:shadow-[0_0_8px_rgba(245,158,11,0.2)]'
+                        ? 'cursor-not-allowed text-zinc-700'
+                        : 'text-zinc-500 hover:bg-amber-500/15 hover:text-amber-300'
                 }`}
                 title={`Solo ${channel.name}`}
             >
-                SOLO
+                S
             </button>
         </div>
     );
