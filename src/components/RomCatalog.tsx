@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type CatalogEntry, filterCatalog, loadCatalog } from '@/lib/catalog/romCatalog';
 
-const CATALOG_URL = import.meta.env.VITE_ROM_CATALOG_URL || '/roms.json';
+const CATALOG_URL = import.meta.env.VITE_ROM_CATALOG_URL || '/catalog.json';
 
 interface RomCatalogProps {
     onSelect: (url: string) => void;

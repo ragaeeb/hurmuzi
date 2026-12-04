@@ -23,6 +23,7 @@ Hurmuzi is a client-side React single-page app (Vite) that embeds EmulatorJS to 
 ```
 src/
 ├── main.tsx                      # Entry: router, routes & footer
+├── worker.ts                     # Cloudflare Worker: serves /catalog.json from R2
 ├── index.css                     # Global styles & button/equalizer animations
 ├── components/                   # React components
 │   ├── ChannelButton.tsx         # Channel toggle button with tactile & LED effects
@@ -111,8 +112,12 @@ UI State (what user wants) → Effective State (what's actually playing)
 
 ### ROM Catalog (Library tab)
 
-The home page opens on a **Library** tab listing games from a JSON array of `{ title, url, img? }`. The catalog is
-`public/roms.json` by default, or the URL in `VITE_ROM_CATALOG_URL`. `url` may be a direct ROM link or a zip; zips are
+The home page opens on a **Library** tab listing games from a JSON array of `{ title, url, img? }`. The catalog lives in
+R2 (bucket `hurmuzi-roms`, key `catalog.json`), separate from deployments, and is served at `/catalog.json` by
+`src/worker.ts` (`Cache-Control: public, max-age=300, s-maxage=31536000`; the edge copy is purged on push). Override
+the URL with `VITE_ROM_CATALOG_URL` (e.g. the production URL when running `bun dev`, where the local R2 is empty).
+Maintain it with `bun run catalog:pull` / `bun run catalog:push` (uses the authenticated `cf` CLI, edits
+`./catalog.json`, gitignored; push validates, creates the bucket if missing, uploads and purges). `url` may be a direct ROM link or a zip; zips are
 unzipped in the browser (largest SNES ROM inside wins) and the extracted ROM is cached in OPFS keyed by source URL, so
 later loads skip the download. Downloads are limited to 48 MB and the ROM to 16 MB. The host must allow cross-origin
 (CORS) requests, since downloads happen in the browser.
@@ -235,6 +240,8 @@ bun run format   # Format with Biome
 bun test         # Run test suite
 bun run build    # Production build
 bun run deploy   # Build and deploy to Cloudflare
+bun run catalog:pull  # Download the live ROM catalog to ./catalog.json
+bun run catalog:push  # Validate, upload & purge cache (no redeploy needed)
 ```
 
 ## Deployment

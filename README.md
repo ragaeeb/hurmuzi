@@ -76,7 +76,9 @@ Optional build-time defaults for the home page inputs: `VITE_DEFAULT_ROM_URL` an
 Hurmuzi offers four streamlined ways to load games from the home page:
 
 #### 0. Library (default)
-Pick from a curated list defined in `public/roms.json` (or `VITE_ROM_CATALOG_URL`) as an array of `{ "title": "...", "url": "...", "img": "..." }` (`img` optional). URLs can be direct ROM links or zips; zips are unzipped in the browser and the ROM is cached locally for fast reloads. Hosts must allow CORS.
+Pick from a curated list stored in R2 (served at `/catalog.json`, overridable with `VITE_ROM_CATALOG_URL`) as an array of `{ "title": "...", "url": "...", "img": "..." }` (`img` optional). URLs can be direct ROM links or zips; zips are unzipped in the browser and the ROM is cached locally for fast reloads. Hosts must allow CORS.
+
+Manage the list without redeploying: `bun run catalog:pull` writes `./catalog.json`, edit it, then `bun run catalog:push` validates, uploads and purges the cache.
 
 #### 1. Drag & Drop / Local File
 Drag and drop any SNES ROM file onto the home page or click to browse. Files are stored in browser OPFS/cache for instant resume.

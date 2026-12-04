@@ -1,10 +1,12 @@
-import { defineConfig } from 'cf/config';
+import { bindings, defineConfig } from 'cf/config';
 
 export default defineConfig({
     worker: {
-        assets: { notFoundHandling: 'single-page-application' },
+        assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/catalog.json'] },
         compatibilityDate: '2026-10-01',
         domains: ['snes.al-iyaal.club'],
+        entrypoint: './src/worker.ts',
+        env: { CATALOG: bindings.r2({ name: 'hurmuzi-roms' }) },
         name: 'hurmuzi',
         observability: { enabled: true },
     },
