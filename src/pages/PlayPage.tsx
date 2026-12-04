@@ -21,6 +21,7 @@ export default function PlayPage() {
     const [searchParams] = useSearchParams();
     const emulatorRef = useRef<GameEmulatorRef>(null);
 
+    const [drawerOpen, setDrawerOpen] = useState(false);
     const [gameStarted, setGameStarted] = useState(false);
     const [coreOptions, setCoreOptions] = useState<CoreOption[]>([]);
     const [savedChannelStates, setSavedChannelStates] = useState<boolean[] | null>(null);
@@ -176,6 +177,19 @@ export default function PlayPage() {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setDrawerOpen((open) => !open)}
+                            aria-expanded={drawerOpen}
+                            aria-controls="side-drawer"
+                            className={`rounded-lg border px-2.5 py-1 font-medium text-xs transition-all duration-150 active:scale-95 ${
+                                drawerOpen
+                                    ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
+                                    : 'border-white/10 bg-[#121226] text-zinc-300 hover:border-white/20 hover:text-white'
+                            }`}
+                        >
+                            🎛️ Audio
+                        </button>
                         <div
                             className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
                                 gameStarted
@@ -199,26 +213,28 @@ export default function PlayPage() {
             </header>
 
             {/* Main Game Workspace (Full-Width Responsive Dashboard) */}
-            <main className="w-full flex-1 px-3 py-3">
-                <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_240px]">
-                    {/* Game screen: fills the column width, keeping 4:3 */}
-                    <div className="flex justify-center">
-                        <div className="game-container relative w-full overflow-hidden rounded-xl border border-white/10 bg-[#0a0a1a] shadow-2xl">
-                            <div className="relative aspect-[4/3] w-full bg-[#05050d]">
-                                <Suspense fallback={<EmulatorLoading />}>
-                                    <GameEmulator
-                                        key={romSource}
-                                        ref={emulatorRef}
-                                        game={romBlob}
-                                        onReady={handleGameReady}
-                                    />
-                                </Suspense>
-                            </div>
-                        </div>
+            <main className="flex w-full flex-1 justify-center px-3 py-2">
+                {/* Game screen: the largest 4:3 box that fits the window */}
+                <div
+                    className="game-container relative w-full self-start overflow-hidden rounded-xl border border-white/10 bg-[#0a0a1a] shadow-2xl"
+                    style={{ maxWidth: 'calc((100vh - 4.25rem) * 4 / 3)' }}
+                >
+                    <div className="relative aspect-[4/3] w-full bg-[#05050d]">
+                        <Suspense fallback={<EmulatorLoading />}>
+                            <GameEmulator key={romSource} ref={emulatorRef} game={romBlob} onReady={handleGameReady} />
+                        </Suspense>
                     </div>
+                </div>
 
-                    {/* Side pane: compact mixer + controls */}
-                    <div className="flex flex-col gap-2">
+                {/* Side drawer: audio mixer + keyboard help */}
+                <aside
+                    id="side-drawer"
+                    aria-hidden={!drawerOpen}
+                    inert={!drawerOpen}
+                    className={`fixed top-12 right-0 bottom-0 z-30 flex w-64 flex-col gap-2 overflow-y-auto border-white/10 border-l bg-[#090918]/95 p-2 shadow-2xl backdrop-blur-md transition-transform duration-200 motion-reduce:transition-none ${
+                        drawerOpen ? 'translate-x-0' : 'translate-x-full'
+                    }`}
+                >
                         <SoundChannelMixer
                             key={romSource}
                             musicScan={musicScan}
@@ -253,8 +269,7 @@ export default function PlayPage() {
                                 <dd className="text-zinc-200">F11</dd>
                             </dl>
                         </details>
-                    </div>
-                </div>
+                </aside>
             </main>
         </div>
     );
