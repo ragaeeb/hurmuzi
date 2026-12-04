@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { filterCatalog, isCatalogUrl, parseCatalog, parseJsonLenient, titleFromUrl } from './romCatalog';
+import { filterCatalog, isCatalogUrl, parseCatalog, titleFromUrl } from './romCatalog';
 
 describe('parseCatalog', () => {
     it('should keep valid entries and drop malformed ones', () => {
@@ -62,16 +62,5 @@ describe('isCatalogUrl', () => {
         const entries = parseCatalog(['https://x.test/roms/Paperboy 2 (U) [!].zip']);
         expect(entries[0].title).toBe('Paperboy 2 (U) [!]');
         expect(isCatalogUrl(entries, new URL(entries[0].url).href)).toBe(true);
-    });
-});
-
-describe('parseJsonLenient', () => {
-    it('should accept trailing commas but leave commas inside strings alone', () => {
-        expect(parseJsonLenient('["https://x.test/a [!].zip",\n]')).toEqual(['https://x.test/a [!].zip']);
-        expect(parseJsonLenient('[{"title":"a,]","url":"u",},]')).toEqual([{ title: 'a,]', url: 'u' }]);
-    });
-
-    it('should still reject invalid JSON', () => {
-        expect(() => parseJsonLenient('[1 2]')).toThrow();
     });
 });
