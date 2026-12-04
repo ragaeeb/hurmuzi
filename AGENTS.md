@@ -112,7 +112,7 @@ UI State (what user wants) → Effective State (what's actually playing)
 
 ### ROM Catalog (Library tab)
 
-The home page opens on a **Library** tab listing games from a JSON array of `{ title?, url, img? }`. The catalog lives in
+The home page opens on a **Library** tab listing games from a JSON array of `{ title?, url, img? }` or just URL strings. The catalog lives in
 R2 (bucket `hurmuzi-roms`, key `catalog.json`), separate from deployments, and is served at `/catalog.json` by
 `src/worker.ts` (`Cache-Control: public, max-age=300, s-maxage=31536000`; the edge copy is purged on push). In `bun dev`, vite serves your local `./catalog.json` at `/catalog.json` instead (see `vite.config.ts`); `bun install`
 prompts to pull it when missing (`scripts/postinstall.ts`, skipped in CI/non-interactive). Override the URL with

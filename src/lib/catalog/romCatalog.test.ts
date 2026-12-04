@@ -10,12 +10,15 @@ describe('parseCatalog', () => {
             { title: 'Bad scheme', url: 'javascript:alert(1)' },
             { title: '  ', url: 'https://x.test/My%20Game%20(USA).zip' },
             null,
+            ' https://x.test/Plain%20Url.sfc ',
+            'ftp://x.test/nope.sfc',
             { title: 'Game B', url: 'https://x.test/b.sfc' },
             { url: 'https://x.test/dir/Super%20Game.v1.sfc?dl=1' },
         ]);
         expect(entries).toEqual([
             { img: 'https://x.test/a.png', title: 'Game A', url: 'https://x.test/a.zip' },
             { title: 'My Game (USA)', url: 'https://x.test/My%20Game%20(USA).zip' },
+            { title: 'Plain Url', url: 'https://x.test/Plain%20Url.sfc' },
             { title: 'Game B', url: 'https://x.test/b.sfc' },
             { title: 'Super Game.v1', url: 'https://x.test/dir/Super%20Game.v1.sfc?dl=1' },
         ]);

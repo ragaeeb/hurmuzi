@@ -76,7 +76,7 @@ Optional build-time defaults for the home page inputs: `VITE_DEFAULT_ROM_URL` an
 Hurmuzi offers four streamlined ways to load games from the home page:
 
 #### 0. Library (default)
-Pick from a curated list stored in R2 (served at `/catalog.json`, overridable with `VITE_ROM_CATALOG_URL`) as an array of `{ "title": "...", "url": "...", "img": "..." }` (`title` and `img` optional; the title defaults to the URL filename). URLs can be direct ROM links or zips; a Cloudflare Worker downloads and unzips them (no CORS issues) and the ROM is cached locally for fast reloads.
+Pick from a curated list stored in R2 (served at `/catalog.json`, overridable with `VITE_ROM_CATALOG_URL`) as an array of `{ "title": "...", "url": "...", "img": "..." }` (`title` and `img` optional; the title defaults to the URL filename). A plain array of URL strings also works. URLs can be direct ROM links or zips; a Cloudflare Worker downloads and unzips them (no CORS issues) and the ROM is cached locally for fast reloads.
 
 `bun dev` reads your local `./catalog.json`; `bun install` offers to download it on first run. Manage the list without redeploying: `bun run catalog:pull` writes `./catalog.json`, edit it, then `bun run catalog:push` validates, uploads and purges the cache.
 

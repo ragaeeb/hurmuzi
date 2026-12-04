@@ -27,7 +27,7 @@ function isHttpUrl(value: string): boolean {
     }
 }
 
-/** Keeps well-formed `{ title?, url, img? }` entries (http/https links only); drops everything else. */
+/** Keeps well-formed entries (`{ title?, url, img? }` or a bare URL string; http/https only); drops everything else. */
 export function parseCatalog(data: unknown): CatalogEntry[] {
     if (!Array.isArray(data)) {
         throw new Error('ROM catalog must be a JSON array');
@@ -35,10 +35,11 @@ export function parseCatalog(data: unknown): CatalogEntry[] {
 
     const entries: CatalogEntry[] = [];
     for (const item of data) {
-        if (typeof item !== 'object' || item === null) {
+        if (typeof item !== 'string' && (typeof item !== 'object' || item === null)) {
             continue;
         }
-        const { img, title, url } = item as Record<string, unknown>;
+        // A bare string is shorthand for { url }.
+        const { img, title, url } = (typeof item === 'string' ? { url: item } : item) as Record<string, unknown>;
         if (typeof url !== 'string' || !isHttpUrl(url.trim()) || (title !== undefined && typeof title !== 'string')) {
             continue;
         }
