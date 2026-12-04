@@ -46,3 +46,4 @@ yarn-error.log*
 
 # local ROM catalog working copy
 /catalog.json
+/.vercel
